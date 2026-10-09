@@ -643,6 +643,7 @@ def test_lo_pll_calibration_and_nios_intermediate_events_are_invalid():
     (33, "tx_status_unavailable"),
     (34, "tx_stream_stopped"),
     (35, "tx_counter_reset"),
+    (36, "tx_status_recovered"),
 ])
 def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_name):
     assert _rf_event_name(event_type) == event_name
@@ -650,7 +651,7 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
     assert "iq_valid" not in fields
     assert "affected_rx_channels" not in fields
     assert fields["affected_tx_channels"] == ["TX1", "TX2"]
-    assert fields["tx_link_valid"] is (event_type == 30)
+    assert fields["tx_link_valid"] is (event_type in (30, 36))
 
 
 def test_tx_underrun_preserves_full_cumulative_counter():
