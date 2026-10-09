@@ -642,6 +642,7 @@ def test_lo_pll_calibration_and_nios_intermediate_events_are_invalid():
     (32, "tx_link_fault"),
     (33, "tx_status_unavailable"),
     (34, "tx_stream_stopped"),
+    (35, "tx_counter_reset"),
 ])
 def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_name):
     assert _rf_event_name(event_type) == event_name
@@ -657,3 +658,9 @@ def test_tx_underrun_preserves_full_cumulative_counter():
     fields = _rf_event_validity_fields(31, count & 0xffffffff,
                                        count >> 32)
     assert fields["tx_loss_event_count"] == count
+
+
+def test_rx_data_withheld_does_not_revoke_tx_validity():
+    received = []
+    _dispatch_rx_data_withheld([received.append], [], False)
+    assert "tx_link_valid" not in received[0]
