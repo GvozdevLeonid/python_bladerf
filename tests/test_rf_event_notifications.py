@@ -216,6 +216,8 @@ def test_dispatch_synthesizes_history_loss_before_retained_events():
     assert notifications[0]["history_complete"] is False
     assert notifications[0]["iq_valid"] is False
     assert notifications[0]["affected_rx_channels"] == ["RX1", "RX2"]
+    assert notifications[0]["tx_link_valid"] is False
+    assert notifications[0]["affected_tx_channels"] == ["TX1", "TX2"]
     assert received == notifications
     assert errors == [{"error": "RF event history overrun",
                        "history_complete": False}]
@@ -300,6 +302,8 @@ def test_event_poller_reports_transient_failure_and_recovers():
                 "event_name": "rf_event_poller_error",
                 "iq_valid": False,
                 "affected_rx_channels": ["RX1", "RX2"],
+                "tx_link_valid": False,
+                "affected_tx_channels": ["TX1", "TX2"],
                 "history_complete": False,
             })
 
@@ -323,6 +327,8 @@ def test_event_poller_reports_transient_failure_and_recovers():
         "event_name": "rf_event_poller_error",
         "iq_valid": False,
         "affected_rx_channels": ["RX1", "RX2"],
+        "tx_link_valid": False,
+        "affected_tx_channels": ["TX1", "TX2"],
         "history_complete": False,
     }]
 
@@ -341,6 +347,7 @@ def test_async_rx_withheld_notification_is_explicit_and_invalid():
     event = received[0]
     assert event["event_name"] == "rx_data_withheld"
     assert event["iq_valid"] is False
+    assert "tx_link_valid" not in event
     assert event["transaction_id"] == 0
     assert errors == []
     assert _dispatch_rx_data_withheld([received.append], errors, False)
@@ -627,3 +634,26 @@ def test_lo_pll_calibration_and_nios_intermediate_events_are_invalid():
     assert _rf_event_name(9) == "rx_epoch_valid"
     assert _rf_event_name(13) == "rx_first_valid_host_data"
     assert RF_REQUIRE_RX_RFDC_CAL_DONE == 1 << 7
+
+
+@pytest.mark.parametrize(("event_type", "event_name"), [
+    (30, "tx_link_valid"),
+    (31, "tx_underrun"),
+    (32, "tx_link_fault"),
+    (33, "tx_status_unavailable"),
+    (34, "tx_stream_stopped"),
+])
+def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_name):
+    assert _rf_event_name(event_type) == event_name
+    fields = _rf_event_validity_fields(event_type, 0x12345678, 0x9abcdef0)
+    assert "iq_valid" not in fields
+    assert "affected_rx_channels" not in fields
+    assert fields["affected_tx_channels"] == ["TX1", "TX2"]
+    assert fields["tx_link_valid"] is (event_type == 30)
+
+
+def test_tx_underrun_preserves_full_cumulative_counter():
+    count = 0x9abcdef012345678
+    fields = _rf_event_validity_fields(31, count & 0xffffffff,
+                                       count >> 32)
+    assert fields["tx_loss_event_count"] == count

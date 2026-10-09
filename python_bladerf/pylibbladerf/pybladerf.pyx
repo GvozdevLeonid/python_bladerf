@@ -213,6 +213,20 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         'iq_valid': False,
         'affected_rx_channels': ['RX1', 'RX2'],
     }
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_LINK_VALID:
+        return {'tx_link_valid': True,
+                'affected_tx_channels': ['TX1', 'TX2']}
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_UNDERRUN:
+        return {'tx_link_valid': False,
+                'affected_tx_channels': ['TX1', 'TX2'],
+                'tx_loss_event_count': ((<uint64_t>rfic_status) << 32) |
+                                       <uint32_t>flags}
+    if event_type in (
+            cbladerf.BLADERF_RF_EVT_TX_LINK_FAULT,
+            cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE,
+            cbladerf.BLADERF_RF_EVT_TX_STREAM_STOPPED):
+        return {'tx_link_valid': False,
+                'affected_tx_channels': ['TX1', 'TX2']}
     channel_fields = (
         {'transition_channel': 'RX2'
          if flags & cbladerf.BLADERF_RF_EVENT_F_TRANSITION_RX2 else 'RX1'}
@@ -381,6 +395,8 @@ def _rf_event_notifications(events, history_complete: bool,
             # wrapper cannot infer validity from an incomplete history.
             'iq_valid': False,
             'affected_rx_channels': ['RX1', 'RX2'],
+            'tx_link_valid': False,
+            'affected_tx_channels': ['TX1', 'TX2'],
             'history_complete': False,
             'after_sequence': int(after_sequence),
             'observed_through_sequence': int(observed_sequence),
@@ -513,6 +529,16 @@ def _rf_event_name(event_type: int) -> str:
         return 'rx_capture_closed'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_ADC_CLIPPING:
         return 'rx_adc_clipping'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_LINK_VALID:
+        return 'tx_link_valid'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_UNDERRUN:
+        return 'tx_underrun'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_LINK_FAULT:
+        return 'tx_link_fault'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE:
+        return 'tx_status_unavailable'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_STREAM_STOPPED:
+        return 'tx_stream_stopped'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         return 'rx_data_withheld'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED:
@@ -2088,6 +2114,9 @@ cdef class PyBladerfDevice:
             'iq_valid': False,
             # A poll failure can hide a device-wide epoch invalidation.
             'affected_rx_channels': ['RX1', 'RX2'],
+            # The same poll can hide a TX underrun or sticky link fault.
+            'tx_link_valid': False,
+            'affected_tx_channels': ['TX1', 'TX2'],
             'history_complete': False,
             'detail': repr(exc),
         }
