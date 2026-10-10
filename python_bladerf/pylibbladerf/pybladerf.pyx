@@ -753,6 +753,7 @@ PYBLADERF_META_FLAG_RX_HW_MINIEXP2 = (1 << 17)
 
 cdef void *PYBLADERF_STREAM_SHUTDOWN = <void*> NULL
 cdef void *PYBLADERF_STREAM_NO_DATA = <void*> cbladerf.BLADERF_STREAM_NO_DATA
+cdef int PYBLADERF_CALLBACK_ERROR = -1
 cdef void *PYBLADERF_STREAM_REUSE_BUFFER = <void*> cbladerf.BLADERF_STREAM_REUSE_BUFFER
 
 PYBLADERF_TRIGGER_REG_ARM = <uint8_t> (1 << 0)
@@ -1870,7 +1871,11 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
             return PYBLADERF_STREAM_REUSE_BUFFER
         device.pybladerf_mark_rx_data_delivered()
 
-        np_buffer = np.empty(num_samples * 2, dtype=np.int16)
+        try:
+            np_buffer = np.empty(num_samples * 2, dtype=np.int16)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
 
         memcpy(
@@ -1885,16 +1890,20 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
         # with state STREAM_DONE and no error reported to the caller.
         result = 0
 
-        if global_callbacks[<size_t> dev]['__rx_callback_with_metadata'] is not None:
-            result = global_callbacks[<size_t> dev]['__rx_callback_with_metadata'](
-                global_callbacks[<size_t> dev]['device'], pystream, np_buffer,
-                num_samples, _make_rx_callback_metadata(
-                    meta[0].timestamp, meta[0].flags, meta[0].status,
-                    meta[0].actual_count, meta[0].rx_epoch_id_valid,
-                    meta[0].rx_epoch_id, meta[0].rx_clipping_flags,
-                    int(pystream.layout), num_samples))
-        elif global_callbacks[<size_t> dev]['__rx_callback'] is not None:
-            result = global_callbacks[<size_t> dev]['__rx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+        try:
+            if global_callbacks[<size_t> dev]['__rx_callback_with_metadata'] is not None:
+                result = global_callbacks[<size_t> dev]['__rx_callback_with_metadata'](
+                    global_callbacks[<size_t> dev]['device'], pystream, np_buffer,
+                    num_samples, _make_rx_callback_metadata(
+                        meta[0].timestamp, meta[0].flags, meta[0].status,
+                        meta[0].actual_count, meta[0].rx_epoch_id_valid,
+                        meta[0].rx_epoch_id, meta[0].rx_clipping_flags,
+                        int(pystream.layout), num_samples))
+            elif global_callbacks[<size_t> dev]['__rx_callback'] is not None:
+                result = global_callbacks[<size_t> dev]['__rx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
 
         if result == 0:
             return pystream.get_next_buffer_ptr()
@@ -1919,7 +1928,11 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
             return PYBLADERF_STREAM_REUSE_BUFFER
         device.pybladerf_mark_rx_data_delivered()
 
-        np_buffer = np.empty(num_samples * 2, dtype=np.int8)
+        try:
+            np_buffer = np.empty(num_samples * 2, dtype=np.int8)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
 
         memcpy(
@@ -1934,16 +1947,20 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
         # with state STREAM_DONE and no error reported to the caller.
         result = 0
 
-        if global_callbacks[<size_t> dev]['__rx_callback_with_metadata'] is not None:
-            result = global_callbacks[<size_t> dev]['__rx_callback_with_metadata'](
-                global_callbacks[<size_t> dev]['device'], pystream, np_buffer,
-                num_samples, _make_rx_callback_metadata(
-                    meta[0].timestamp, meta[0].flags, meta[0].status,
-                    meta[0].actual_count, meta[0].rx_epoch_id_valid,
-                    meta[0].rx_epoch_id, meta[0].rx_clipping_flags,
-                    int(pystream.layout), num_samples))
-        elif global_callbacks[<size_t> dev]['__rx_callback'] is not None:
-            result = global_callbacks[<size_t> dev]['__rx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+        try:
+            if global_callbacks[<size_t> dev]['__rx_callback_with_metadata'] is not None:
+                result = global_callbacks[<size_t> dev]['__rx_callback_with_metadata'](
+                    global_callbacks[<size_t> dev]['device'], pystream, np_buffer,
+                    num_samples, _make_rx_callback_metadata(
+                        meta[0].timestamp, meta[0].flags, meta[0].status,
+                        meta[0].actual_count, meta[0].rx_epoch_id_valid,
+                        meta[0].rx_epoch_id, meta[0].rx_clipping_flags,
+                        int(pystream.layout), num_samples))
+            elif global_callbacks[<size_t> dev]['__rx_callback'] is not None:
+                result = global_callbacks[<size_t> dev]['__rx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
 
         if result == 0:
             return pystream.get_next_buffer_ptr()
@@ -1964,20 +1981,30 @@ cdef void *__tx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
 
     if samples != NULL:
         __tx_complete_callback_SC16_Q11(dev, stream, meta, samples, num_samples, user_data)
+        if stream.error_code != 0:
+            return PYBLADERF_STREAM_SHUTDOWN
 
     with gil:
         pystream = <pybladerf_stream> async_data.pystream
         buffer_ptr = <uint8_t*> pystream.get_next_buffer_ptr()
 
-        np_buffer = np.zeros(num_samples * 2, dtype=np.int16)
+        try:
+            np_buffer = np.zeros(num_samples * 2, dtype=np.int16)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
         valid_num_samples = c_int(num_samples)
         # No producer means no TX payload. Never branch on an uninitialized
         # C local or submit the zero-filled scratch buffer by accident.
         result = 1  # PYBLADERF_STREAM_NO_DATA
 
-        if global_callbacks[<size_t> dev]['__tx_callback'] is not None:
-            result = global_callbacks[<size_t> dev]['__tx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples, valid_num_samples)
+        try:
+            if global_callbacks[<size_t> dev]['__tx_callback'] is not None:
+                result = global_callbacks[<size_t> dev]['__tx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples, valid_num_samples)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
 
         valid_length = valid_num_samples.value
 
@@ -2018,21 +2045,31 @@ cdef void *__tx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
 
     if samples != NULL:
         __tx_complete_callback_SC8_Q7(dev, stream, meta, samples, num_samples, user_data)
+        if stream.error_code != 0:
+            return PYBLADERF_STREAM_SHUTDOWN
 
     with gil:
         pystream = <pybladerf_stream> async_data.pystream
         buffer_ptr = <uint8_t*> pystream.get_next_buffer_ptr()
 
         buffer_size = num_samples * 2
-        np_buffer = np.zeros(buffer_size, dtype=np.int8)
+        try:
+            np_buffer = np.zeros(buffer_size, dtype=np.int8)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
         valid_num_samples = c_int(num_samples)
         # Match SC16: an absent producer must not expose an uninitialized
         # callback result as a valid transmit buffer.
         result = 1  # PYBLADERF_STREAM_NO_DATA
 
-        if global_callbacks[<size_t> dev]['__tx_callback'] is not None:
-            result = global_callbacks[<size_t> dev]['__tx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples, valid_num_samples)
+        try:
+            if global_callbacks[<size_t> dev]['__tx_callback'] is not None:
+                result = global_callbacks[<size_t> dev]['__tx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples, valid_num_samples)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
 
         valid_length = valid_num_samples.value
 
@@ -2069,7 +2106,11 @@ cdef void __tx_complete_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.blader
     with gil:
         pystream = <pybladerf_stream> async_data.pystream
 
-        np_buffer = np.empty(num_samples * 2, dtype=np.int16)
+        try:
+            np_buffer = np.empty(num_samples * 2, dtype=np.int16)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
 
         memcpy(
@@ -2078,8 +2119,11 @@ cdef void __tx_complete_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.blader
             num_samples * async_data.bytes_per_sample,
         )
 
-        if global_callbacks[<size_t> dev]['__tx_complete_callback'] is not None and global_callbacks[<size_t> dev]['tx_complete_enabled']:
-            global_callbacks[<size_t> dev]['__tx_complete_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+        try:
+            if global_callbacks[<size_t> dev]['__tx_complete_callback'] is not None and global_callbacks[<size_t> dev]['tx_complete_enabled']:
+                global_callbacks[<size_t> dev]['__tx_complete_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
 
 
 @cython.boundscheck(False)
@@ -2093,7 +2137,11 @@ cdef void __tx_complete_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_
     with gil:
         pystream = <pybladerf_stream> async_data.pystream
 
-        np_buffer = np.empty(num_samples * 2, dtype=np.int8)
+        try:
+            np_buffer = np.empty(num_samples * 2, dtype=np.int8)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
 
         memcpy(
@@ -2102,8 +2150,11 @@ cdef void __tx_complete_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_
             num_samples * async_data.bytes_per_sample,
         )
 
-        if global_callbacks[<size_t> dev]['__tx_complete_callback'] is not None and global_callbacks[<size_t> dev]['tx_complete_enabled']:
-            global_callbacks[<size_t> dev]['__tx_complete_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+        try:
+            if global_callbacks[<size_t> dev]['__tx_complete_callback'] is not None and global_callbacks[<size_t> dev]['tx_complete_enabled']:
+                global_callbacks[<size_t> dev]['__tx_complete_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
 
 
 cdef class PyBladerfDevice:
@@ -3476,6 +3527,7 @@ cdef class PyBladerfDevice:
 
     # ---- python callbacks setters ---- #
     def set_rx_callback(self, rx_callback_function: Callable[[Self, pybladerf_stream, np.ndarray[Any, Any], int], int]) -> None:
+        """Install an async RX consumer; callback exceptions fail the stream with an unexpected error."""
         global global_callbacks
 
         if self.__bladerf_device is not NULL:
@@ -3486,7 +3538,7 @@ cdef class PyBladerfDevice:
         raise RuntimeError(f'set_rx_callback() failed: Device not initialized!')
 
     def set_rx_callback_with_metadata(self, rx_callback_function) -> None:
-        """Install an RX callback receiving a copied metadata dict as arg 5."""
+        """Install an RX callback receiving metadata as arg 5; exceptions fail the stream."""
         global global_callbacks
 
         if self.__bladerf_device is not NULL:
@@ -3502,6 +3554,7 @@ cdef class PyBladerfDevice:
         The callback may lower ``valid_num_samples`` to send a valid prefix;
         the remaining samples in that fixed-size transfer are transmitted as
         zeros. Return 1 to submit no data, or another nonzero value to stop.
+        Exceptions fail the stream with an unexpected error.
         """
         global global_callbacks
 
