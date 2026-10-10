@@ -94,6 +94,8 @@ RX_INVALID_FIELDS = {
     "pybladerf_trigger_fire()",
     "pybladerf_schedule_retune()",
     "pybladerf_cancel_scheduled_retunes()",
+    "pybladerf_submit_stream_buffer()",
+    "pybladerf_submit_stream_buffer_nb()",
 ])
 def test_rf_configuration_dispatches_invalidation_before_result(result, operation):
     calls = []

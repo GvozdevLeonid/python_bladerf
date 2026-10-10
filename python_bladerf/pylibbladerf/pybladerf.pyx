@@ -3387,13 +3387,15 @@ cdef class PyBladerfDevice:
         c_buffer = <void*> <uintptr_t> buffer.ctypes.data
         with nogil:
             result = cbladerf.bladerf_submit_stream_buffer(c_stream, c_buffer, c_timeout_ms)
-        raise_error('pybladerf_submit_stream_buffer()', result)
+        _dispatch_rf_events_then_raise(
+            self, 'pybladerf_submit_stream_buffer()', result)
 
     def pybladerf_submit_stream_buffer_nb(self, stream: pybladerf_stream, buffer: np.ndarray[Any, Any]) -> None:
         self.__validate_async_sample_buffer(
             stream, buffer, 'pybladerf_submit_stream_buffer_nb')
         result = cbladerf.bladerf_submit_stream_buffer_nb(stream.get_ptr(), <void*> <uintptr_t> buffer.ctypes.data)
-        raise_error('pybladerf_submit_stream_buffer_nb()', result)
+        _dispatch_rf_events_then_raise(
+            self, 'pybladerf_submit_stream_buffer_nb()', result)
 
     def pybladerf_deinit_stream(self, stream: pybladerf_stream) -> None:
         cdef cbladerf.bladerf_stream *c_stream = stream.get_ptr()
