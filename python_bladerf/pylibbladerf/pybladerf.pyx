@@ -3066,7 +3066,8 @@ cdef class PyBladerfDevice:
 
         The native API receives a pointer and a sample count independently;
         it cannot know whether the Python array is large enough or contiguous.
-        X2 layouts carry two complex channels per timestamp.
+        The native sync API counts complex channel samples; X2 therefore
+        requires an even count, with both channels already included in it.
         """
         if not isinstance(samples, np.ndarray):
             raise TypeError(f'{caller}(): samples must be a NumPy array')
@@ -3080,13 +3081,14 @@ cdef class PyBladerfDevice:
             raise ValueError(f'{caller}(): timeout_ms must fit uint32')
 
         cfg = self.__sync_config.get(direction)
-        channels = 1
         expected_dtype = None
         if cfg is not None:
             layout, data_format = cfg[0], int(cfg[1])
             if int(layout) in (int(pybladerf_channel_layout.PYBLADERF_RX_X2),
-                               int(pybladerf_channel_layout.PYBLADERF_TX_X2)):
-                channels = 2
+                               int(pybladerf_channel_layout.PYBLADERF_TX_X2)) and \
+                    num_samples % 2 != 0:
+                raise ValueError(
+                    f'{caller}(): X2 transfers require an even sample count')
             if data_format in (
                     int(pybladerf_format.PYBLADERF_FORMAT_SC16_Q11),
                     int(pybladerf_format.PYBLADERF_FORMAT_SC16_Q11_META)):
@@ -3111,7 +3113,7 @@ cdef class PyBladerfDevice:
 
         bytes_per_scalar = (expected_dtype.itemsize if expected_dtype is not None
                             else samples.dtype.itemsize)
-        required_bytes = int(num_samples) * channels * 2 * bytes_per_scalar
+        required_bytes = int(num_samples) * 2 * bytes_per_scalar
         if samples.nbytes < required_bytes:
             raise ValueError(
                 f'{caller}(): buffer has {samples.nbytes} bytes, but '
