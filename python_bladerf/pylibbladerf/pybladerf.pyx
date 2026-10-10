@@ -45,9 +45,14 @@ IF ANDROID:
 cdef dict global_callbacks = {}
 
 
+def _is_integer_value(value) -> bool:
+    return (not isinstance(value, (bool, np.bool_)) and
+            isinstance(value, (int, np.integer)))
+
+
 def _validate_integer_range(value, minimum: int, maximum: int,
                             name: str) -> int:
-    if not isinstance(value, (int, np.integer)) or \
+    if not _is_integer_value(value) or \
             value < minimum or value > maximum:
         raise ValueError(f'{name} must be in [{minimum}, {maximum}]')
     return int(value)
@@ -750,8 +755,7 @@ def _validate_rx_channel(channel: int, name: str = 'channel') -> int:
     return channel
 
 def _validate_channel(channel: int, name: str = 'channel') -> int:
-    if isinstance(channel, (bool, np.bool_)) or not isinstance(
-            channel, (int, np.integer)) or channel < 0 or channel > 3:
+    if not _is_integer_value(channel) or channel < 0 or channel > 3:
         raise ValueError(f'{name} must be a bladeRF channel ID (0..3)')
     return int(channel)
 
@@ -3083,12 +3087,12 @@ cdef class PyBladerfDevice:
         channel = _validate_channel(channel)
         if correction in (pybladerf_correction.PYBLADERF_CORR_DCOFF_I,
                           pybladerf_correction.PYBLADERF_CORR_DCOFF_Q):
-            if not isinstance(value, (int, np.integer)) or \
+            if not _is_integer_value(value) or \
                     value < -2048 or value > 2048:
                 raise ValueError('DC offset correction must be in [-2048, 2048]')
         elif correction in (pybladerf_correction.PYBLADERF_CORR_PHASE,
                             pybladerf_correction.PYBLADERF_CORR_GAIN):
-            if not isinstance(value, (int, np.integer)) or \
+            if not _is_integer_value(value) or \
                     value < -4096 or value > 4096:
                 raise ValueError('phase/gain correction must be in [-4096, 4096]')
         else:
@@ -3277,10 +3281,10 @@ cdef class PyBladerfDevice:
             raise ValueError(f'{caller}(): samples must be C-contiguous')
         if direction == 0 and not samples.flags.writeable:
             raise ValueError(f'{caller}(): RX samples must be writable')
-        if not isinstance(num_samples, (int, np.integer)) or \
+        if not _is_integer_value(num_samples) or \
                 num_samples < 0 or num_samples > 0xFFFFFFFF:
             raise ValueError(f'{caller}(): num_samples must fit uint32')
-        if not isinstance(timeout_ms, (int, np.integer)) or \
+        if not _is_integer_value(timeout_ms) or \
                 timeout_ms < 0 or timeout_ms > 0xFFFFFFFF:
             raise ValueError(f'{caller}(): timeout_ms must fit uint32')
 
@@ -3326,20 +3330,20 @@ cdef class PyBladerfDevice:
     def __validate_uint32(self, value, name: str,
                           positive: bool = False) -> int:
         minimum = 1 if positive else 0
-        if not isinstance(value, (int, np.integer)) or value < minimum or \
+        if not _is_integer_value(value) or value < minimum or \
                 value > 0xFFFFFFFF:
             qualifier = 'positive uint32' if positive else 'uint32'
             raise ValueError(f'{name} must fit {qualifier}')
         return int(value)
 
     def __validate_uint16(self, value, name: str) -> int:
-        if not isinstance(value, (int, np.integer)) or value < 0 or \
+        if not _is_integer_value(value) or value < 0 or \
                 value > 0xFFFF:
             raise ValueError(f'{name} must fit uint16')
         return int(value)
 
     def __validate_uint8(self, value, name: str) -> int:
-        if not isinstance(value, (int, np.integer)) or value < 0 or \
+        if not _is_integer_value(value) or value < 0 or \
                 value > 0xFF:
             raise ValueError(f'{name} must fit uint8')
         return int(value)
@@ -3347,7 +3351,7 @@ cdef class PyBladerfDevice:
     def __validate_uint64(self, value, name: str,
                           positive: bool = False) -> int:
         minimum = 1 if positive else 0
-        if not isinstance(value, (int, np.integer)) or value < minimum or \
+        if not _is_integer_value(value) or value < minimum or \
                 value > 0xFFFFFFFFFFFFFFFF:
             qualifier = 'positive uint64' if positive else 'uint64'
             raise ValueError(f'{name} must fit {qualifier}')

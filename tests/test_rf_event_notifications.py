@@ -121,6 +121,11 @@ def test_register_and_correction_inputs_reject_narrowing_before_native_call():
     with pytest.raises(ValueError):
         device.pybladerf_get_pll_register(4)
     with pytest.raises(ValueError):
+        device.pybladerf_get_rfic_register(True)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_correction(
+            0, pybladerf_correction.PYBLADERF_CORR_PHASE, True)
+    with pytest.raises(ValueError):
         device.pybladerf_set_pll_register(4, 0)
     with pytest.raises(ValueError):
         device.pybladerf_set_correction(
@@ -140,6 +145,16 @@ def test_rx_transition_apis_validate_rx_channels_and_transaction_ids():
             device.pybladerf_rx_transition_get_events(transaction_id)
         with pytest.raises(ValueError):
             device.pybladerf_rx_transition_get_nios_timing(transaction_id)
+
+    with pytest.raises(ValueError):
+        device.pybladerf_rx_transition_begin(
+            0, True, 0, 1000)
+    with pytest.raises(ValueError):
+        device.pybladerf_rx_transition_begin(
+            0, 1_835_000_000, True, 1000)
+    with pytest.raises(ValueError):
+        device.pybladerf_rx_transition_begin(
+            0, 1_835_000_000, 0, True)
 
 
 def test_sync_rx_capture_close_rejects_tx_and_invalid_channel_before_native():
@@ -206,6 +221,15 @@ def test_sync_rx_rejects_read_only_output_before_native_call():
 
     with pytest.raises(ValueError, match="RX samples must be writable"):
         device.pybladerf_sync_rx(samples, 1)
+
+
+def test_sync_rx_rejects_boolean_count_and_timeout_before_native_call():
+    device = PyBladerfDevice()
+    samples = np.zeros(2, dtype=np.int16)
+    with pytest.raises(ValueError):
+        device.pybladerf_sync_rx(samples, True)
+    with pytest.raises(ValueError):
+        device.pybladerf_sync_rx(samples, 2, timeout_ms=True)
 
 
 @pytest.mark.parametrize("result", [0, -18])
