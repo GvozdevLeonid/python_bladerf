@@ -81,6 +81,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _reject_rf_event_callback_close,
     _reject_rf_event_callback_deinit,
     _start_rf_event_poller,
+    _begin_rx_data_delivery,
     _dispatch_rf_event_batch,
     pybladerf_log_set_verbosity,
     _mark_rf_event_validity_untrusted,
@@ -740,6 +741,48 @@ def test_dispatch_without_subscribers_does_not_consume_native_history():
     # available to an explicit rf_events_since() query later.
     device = PyBladerfDevice()
     device.pybladerf_dispatch_rf_events()
+
+
+def test_async_rx_delivery_lock_orders_invalidation_after_iq_callback():
+    lock = threading.RLock()
+    waiting = threading.Event()
+    invalidation_dispatched = threading.Event()
+
+    def dispatch_invalidation():
+        waiting.set()
+        with lock:
+            invalidation_dispatched.set()
+
+    admitted = _begin_rx_data_delivery(
+        lock, lambda: True, lambda: None, lambda: None,
+        lambda: False, lambda: None)
+    assert admitted is True
+
+    poller = threading.Thread(target=dispatch_invalidation)
+    poller.start()
+    try:
+        assert waiting.wait(timeout=1)
+        # Models the Cython buffer copy and application callback.
+        assert not invalidation_dispatched.is_set()
+    finally:
+        lock.release()
+        poller.join(timeout=1)
+    assert not poller.is_alive()
+    assert invalidation_dispatched.is_set()
+
+
+def test_async_rx_delivery_rechecks_and_releases_on_pending_invalidation():
+    lock = threading.Lock()
+    withheld = []
+
+    admitted = _begin_rx_data_delivery(
+        lock, lambda: True, lambda: None, lambda: None,
+        lambda: True, lambda: withheld.append(True))
+
+    assert admitted is False
+    assert withheld == [True]
+    assert lock.acquire(blocking=False)
+    lock.release()
 
 
 def test_event_poller_delivers_while_caller_is_blocked():

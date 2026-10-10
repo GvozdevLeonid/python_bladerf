@@ -131,6 +131,38 @@ def _start_rf_event_poller(poller, on_failure) -> None:
         raise
 
 
+def _begin_rx_data_delivery(lock, dispatch_events, defer_delivery,
+                            dispatch_deferred, delivery_revoked,
+                            dispatch_withheld) -> bool:
+    """Serialize an admitted IQ callback against RF-event delivery.
+
+    The native epoch check and this Python callback are separated by the
+    callback boundary. Re-drain events while holding the same lock used by the
+    event poller, then keep it held until the caller finishes delivering IQ.
+    Thus an invalidation is observed either before this block is delivered or
+    after its callback has completed; it cannot be announced first and then
+    followed by stale IQ.
+    """
+    if not lock.acquire(False):
+        defer_delivery()
+        return False
+
+    try:
+        if not dispatch_events():
+            defer_delivery()
+            lock.release()
+            return False
+        dispatch_deferred()
+        if delivery_revoked():
+            dispatch_withheld()
+            lock.release()
+            return False
+        return True
+    except BaseException:
+        lock.release()
+        raise
+
+
 def _clear_sync_rx_output(samples, num_samples: int) -> None:
     """Clear exactly the interleaved IQ range passed to native sync_rx."""
     # The public validator accepts any C-contiguous shape. Flattening preserves
@@ -2187,7 +2219,6 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
                 device.pybladerf_invoke_stream_callback(
                     device.pybladerf_dispatch_rx_data_withheld)
                 return PYBLADERF_STREAM_REUSE_BUFFER
-            device.pybladerf_mark_rx_data_delivered()
         except BaseException:
             # Never let a Python/native event-dispatch exception escape a
             # noexcept C callback or allow unannounced IQ through.
@@ -2195,8 +2226,16 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
             return PYBLADERF_STREAM_SHUTDOWN
 
         try:
+            if not device.pybladerf_begin_rx_data_delivery():
+                return PYBLADERF_STREAM_REUSE_BUFFER
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
+
+        try:
             np_buffer = np.empty(num_samples * 2, dtype=np.int16)
         except BaseException:
+            device.pybladerf_end_rx_data_delivery()
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
@@ -2229,12 +2268,15 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
                     global_callbacks[<size_t> dev]['device'], pystream,
                     np_buffer, num_samples)
         except BaseException:
+            device.pybladerf_end_rx_data_delivery()
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
 
         if result == 0:
+            device.pybladerf_end_rx_data_delivery()
             return pystream.get_next_buffer_ptr()
 
+        device.pybladerf_end_rx_data_delivery()
         return PYBLADERF_STREAM_SHUTDOWN
 
 
@@ -2265,7 +2307,13 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
                 device.pybladerf_invoke_stream_callback(
                     device.pybladerf_dispatch_rx_data_withheld)
                 return PYBLADERF_STREAM_REUSE_BUFFER
-            device.pybladerf_mark_rx_data_delivered()
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
+
+        try:
+            if not device.pybladerf_begin_rx_data_delivery():
+                return PYBLADERF_STREAM_REUSE_BUFFER
         except BaseException:
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
@@ -2273,6 +2321,7 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
         try:
             np_buffer = np.empty(num_samples * 2, dtype=np.int8)
         except BaseException:
+            device.pybladerf_end_rx_data_delivery()
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
@@ -2305,12 +2354,15 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
                     global_callbacks[<size_t> dev]['device'], pystream,
                     np_buffer, num_samples)
         except BaseException:
+            device.pybladerf_end_rx_data_delivery()
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
 
         if result == 0:
+            device.pybladerf_end_rx_data_delivery()
             return pystream.get_next_buffer_ptr()
 
+        device.pybladerf_end_rx_data_delivery()
         return PYBLADERF_STREAM_SHUTDOWN
 
 
@@ -2538,6 +2590,7 @@ cdef class PyBladerfDevice:
         self.__rf_event_dispatch_lock = threading.RLock()
         self.__rf_event_lifecycle_lock = threading.RLock()
         self.__rf_event_dispatch_thread_id = None
+        self.__rx_data_delivery_thread_id = None
         self.__rf_event_closing = False
         self.__rf_event_poll_stop = None
         self.__rf_event_poll_thread = None
@@ -2860,6 +2913,12 @@ cdef class PyBladerfDevice:
         if not self.__rf_event_callbacks:
             self.__rx_dispatch_rejected_iq = False
             return True
+        # A setter called from an IQ callback may append invalidation while
+        # that callback is still consuming the admitted block. Deliver it
+        # after the block callback returns, preserving callback order even
+        # though the dispatch lock is recursive for ordinary wrapper calls.
+        if self.__rx_data_delivery_thread_id == threading.get_ident():
+            return False
         # The RLock permits callbacks to use wrapper methods that may drain
         # events. Suppress that recursive drain so a newly appended event
         # cannot overtake the remainder of the current batch.
@@ -2931,6 +2990,24 @@ cdef class PyBladerfDevice:
 
     def pybladerf_mark_rx_data_delivered(self) -> None:
         self.__rx_data_withheld = False
+
+    def pybladerf_begin_rx_data_delivery(self) -> bool:
+        """Lock event dispatch across final validity check and IQ callback."""
+        admitted = _begin_rx_data_delivery(
+            self.__rf_event_dispatch_lock,
+            self.pybladerf_dispatch_rf_events,
+            self.pybladerf_defer_rx_data_delivery,
+            self.pybladerf_dispatch_deferred_rx_data_withheld,
+            self.pybladerf_rx_delivery_revoked,
+            self.pybladerf_dispatch_rx_data_withheld)
+        if admitted:
+            self.__rx_data_delivery_thread_id = threading.get_ident()
+            self.pybladerf_mark_rx_data_delivered()
+        return admitted
+
+    def pybladerf_end_rx_data_delivery(self) -> None:
+        self.__rx_data_delivery_thread_id = None
+        self.__rf_event_dispatch_lock.release()
 
     def pybladerf_get_gain(self, channel: int) -> int:
         cdef int gain
