@@ -225,7 +225,6 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RFIC_STATE_VALID:
         return {'tx_rfic_state_valid': True,
-                'tx_valid': True,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type in (cbladerf.BLADERF_RF_EVT_TX_UNDERRUN,

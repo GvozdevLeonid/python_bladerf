@@ -701,7 +701,7 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
         assert fields["tx_link_valid"] is (event_type in (30, 36))
     elif event_type == 39:
         assert fields["tx_rfic_state_valid"] is True
-        assert fields["tx_valid"] is True
+        assert "tx_valid" not in fields
     else:
         assert fields["tx_rfic_state_valid"] is False
         assert fields["tx_valid"] is False
