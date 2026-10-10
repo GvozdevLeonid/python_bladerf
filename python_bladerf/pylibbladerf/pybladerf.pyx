@@ -3507,18 +3507,47 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_set_rf_port()', result)
 
     def pybladerf_get_rf_port(self, channel: int) -> str:
-        cdef const char **port
-        result = cbladerf.bladerf_get_rf_port(self.__bladerf_device, channel, port)
+        cdef const char *port = NULL
+        result = cbladerf.bladerf_get_rf_port(
+            self.__bladerf_device, channel, &port)
         raise_error('pybladerf_get_rf_port()', result)
-        return port[0].decode('utf-8')
+        if port == NULL:
+            raise RuntimeError('pybladerf_get_rf_port() returned a NULL port')
+        return port.decode('utf-8')
 
     def pybladerf_get_rf_ports(self, channel: int) -> list[str]:
-        result = cbladerf.bladerf_get_rf_ports(self.__bladerf_device, channel, NULL, 0)
+        cdef const char **ports = NULL
+        cdef int port_count
+        cdef int i
+        names = []
+
+        result = cbladerf.bladerf_get_rf_ports(
+            self.__bladerf_device, channel, NULL, 0)
         raise_error('pybladerf_get_rf_ports()', result)
-        cdef const char **ports
-        result = cbladerf.bladerf_get_rf_ports(self.__bladerf_device, channel, ports, result)
-        raise_error('pybladerf_get_rf_ports()', result)
-        return [ports[i].decode('utf-8') for i in range(result)]
+        port_count = result
+        if port_count == 0:
+            return names
+
+        ports = <const char **> malloc(port_count * sizeof(const char *))
+        if ports == NULL:
+            raise MemoryError('Unable to allocate RF port list')
+
+        try:
+            result = cbladerf.bladerf_get_rf_ports(
+                self.__bladerf_device, channel, ports, port_count)
+            raise_error('pybladerf_get_rf_ports()', result)
+            if result > port_count:
+                raise RuntimeError(
+                    'pybladerf_get_rf_ports() returned more ports than allocated')
+            for i in range(result):
+                if ports[i] == NULL:
+                    raise RuntimeError(
+                        'pybladerf_get_rf_ports() returned a NULL port name')
+                names.append(ports[i].decode('utf-8'))
+        finally:
+            free(ports)
+
+        return names
 
     def pybladerf_enable_feature(self, feature: pybladerf_feature, enable: bool) -> None:
         result = cbladerf.bladerf_enable_feature(self.__bladerf_device, feature, enable)
