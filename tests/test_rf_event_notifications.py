@@ -438,6 +438,13 @@ def test_invalidation_channel_context_is_a_distinct_invalid_event():
     assert "transition_channel" not in events[2]
 
 
+def test_rx_epoch_invalidation_events_revoke_epoch_certificate():
+    for event_type in (8, 19, 25, 30):
+        fields = _rf_event_validity_fields(event_type, 0)
+        assert fields["iq_valid"] is False
+        assert fields["rx_epoch_valid"] is False
+
+
 def test_timestamp_discontinuity_reason_is_public():
     assert RF_WITHHELD_TIMESTAMP_DISCONTINUITY == 1 << 2
     assert RF_WITHHELD_RX_CHANNEL_SELECTION == 1 << 9
@@ -669,6 +676,7 @@ def test_fpga_fault_event_exposes_coherent_cause_snapshot():
         19, RF_INVALIDATE_FPGA_RX_FAULT, causes
     ) == {
         **RX_INVALID_FIELDS,
+        "rx_epoch_valid": False,
         "fpga_rx_fault_causes": ["gpif_timeout", "fifo_abort"],
     }
 

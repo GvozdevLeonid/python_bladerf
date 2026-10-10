@@ -280,7 +280,8 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         # The native RX epoch is shared by RX1 and RX2. Invalidating its
         # certificate revokes both lanes, including when the configuration
         # operation was initiated through only one channel handle.
-        result = {**timestamp_fields, **invalid_rx_fields}
+        result = {**timestamp_fields, **invalid_rx_fields,
+                  'rx_epoch_valid': False}
         if (flags != cbladerf.BLADERF_RF_INVALIDATE_FPGA_RX_FAULT or
                 not (rfic_status &
                      cbladerf.BLADERF_RF_FPGA_RX_FAULT_CAUSES_VALID)):
@@ -307,6 +308,7 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 'rx_epoch_valid': True}
     if event_type == cbladerf.BLADERF_RF_EVT_RX_CAPTURE_CLOSED:
         return {**channel_fields, **invalid_rx_fields,
+                'rx_epoch_valid': False,
                 'rx_capture_closed': True}
     if event_type == cbladerf.BLADERF_RF_EVT_RX_ADC_CLIPPING:
         clipped = []
@@ -368,7 +370,12 @@ def _rf_event_validity_fields(event_type: int, flags: int,
             cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED,
             cbladerf.BLADERF_RF_EVT_RX_BBPLL_LOCKED,
             cbladerf.BLADERF_RF_EVT_RX_LAYOUT_UNSUPPORTED):
-        return {**timestamp_fields, **channel_fields, **invalid_rx_fields}
+        return {**timestamp_fields, **channel_fields, **invalid_rx_fields,
+                **({'rx_epoch_valid': False}
+                   if event_type in (
+                       cbladerf.BLADERF_RF_EVT_RX_EPOCH_INVALID,
+                       cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED)
+                   else {})}
     if event_type != cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         # RF event enums can grow independently of this wrapper. An unknown
         # event may describe either direction. An older consumer cannot
