@@ -1324,6 +1324,7 @@ cdef class pybladerf_trigger:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_trigger != NULL:
+                value = _validate_integer_range(value, 0, 3, 'channel')
                 self.__bladerf_trigger[0].channel = value
 
     property role:
@@ -1351,6 +1352,8 @@ cdef class pybladerf_trigger:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_trigger != NULL:
+                value = _validate_integer_range(
+                    value, 0, 0xFFFFFFFFFFFFFFFF, 'options')
                 self.__bladerf_trigger[0].options = <uint64_t> value
 
     cdef cbladerf.bladerf_trigger *get_ptr(self):

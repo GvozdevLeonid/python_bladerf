@@ -69,6 +69,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     pybladerf_metadata,
     pybladerf_quick_tune,
     pybladerf_rf_switch_config,
+    pybladerf_trigger,
     _rf_event_poll_loop,
     _dispatch_rf_event_batch,
     _mark_rf_event_validity_untrusted,
@@ -139,6 +140,12 @@ def test_tx_profile_and_metadata_fields_reject_integer_wraparound():
         metadata.timestamp = -1
     with pytest.raises(ValueError):
         metadata.flags = 0x100000000
+
+    trigger = pybladerf_trigger()
+    with pytest.raises(ValueError):
+        trigger.channel = 0x100000000
+    with pytest.raises(ValueError):
+        trigger.options = 0x10000000000000000
 
 
 @pytest.mark.parametrize("result", [0, -18])
