@@ -2012,6 +2012,7 @@ cdef void *__tx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
         if valid_length < 0 or <size_t>valid_length > num_samples:
             # The callback controls this length; fail closed before it can
             # turn into an out-of-bounds memcpy in either direction.
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
         if valid_length == 0:
             return PYBLADERF_STREAM_NO_DATA
@@ -2075,6 +2076,7 @@ cdef void *__tx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
 
     if result == 0:
         if valid_length < 0 or <size_t>valid_length > num_samples:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
         if valid_length == 0:
             return PYBLADERF_STREAM_NO_DATA
