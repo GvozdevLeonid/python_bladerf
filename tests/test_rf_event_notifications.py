@@ -65,6 +65,10 @@ from python_bladerf.pylibbladerf.pybladerf import (
     RF_WITHHELD_USB_TIMEOUT,
     RF_WITHHELD_USB_TRANSFER_ERROR,
     PyBladerfDevice,
+    pybladerf_correction,
+    pybladerf_metadata,
+    pybladerf_quick_tune,
+    pybladerf_rf_switch_config,
     _rf_event_poll_loop,
     _dispatch_rf_event_batch,
     _mark_rf_event_validity_untrusted,
@@ -98,6 +102,41 @@ def test_version_description_keeps_owned_python_bytes_alive():
 
     version.describe = None
     assert version.describe == ""
+
+
+def test_register_and_correction_inputs_reject_narrowing_before_native_call():
+    device = PyBladerfDevice()
+    with pytest.raises(ValueError):
+        device.pybladerf_get_rfic_register(0x400)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_rfic_register(0x400, 0)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_rfic_register(0, 0x100)
+    with pytest.raises(ValueError):
+        device.pybladerf_get_pll_register(4)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_pll_register(4, 0)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_correction(
+            0, pybladerf_correction.PYBLADERF_CORR_PHASE, 4097)
+
+
+def test_tx_profile_and_metadata_fields_reject_integer_wraparound():
+    tune = pybladerf_quick_tune()
+    with pytest.raises(ValueError):
+        tune.freqsel = 0x100
+    with pytest.raises(ValueError):
+        tune.nint = -1
+
+    rf_switch = pybladerf_rf_switch_config()
+    with pytest.raises(ValueError):
+        rf_switch.tx1_rfic_port = 0x100000000
+
+    metadata = pybladerf_metadata()
+    with pytest.raises(ValueError):
+        metadata.timestamp = -1
+    with pytest.raises(ValueError):
+        metadata.flags = 0x100000000
 
 
 @pytest.mark.parametrize("result", [0, -18])

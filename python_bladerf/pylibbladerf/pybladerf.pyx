@@ -45,6 +45,14 @@ IF ANDROID:
 cdef dict global_callbacks = {}
 
 
+def _validate_integer_range(value, minimum: int, maximum: int,
+                            name: str) -> int:
+    if not isinstance(value, (int, np.integer)) or \
+            value < minimum or value > maximum:
+        raise ValueError(f'{name} must be in [{minimum}, {maximum}]')
+    return int(value)
+
+
 def _rf_event_poll_loop(stop_event, device_ref, interval_s: float) -> None:
     """Deliver native RF events while another wrapper call is blocked."""
     retry_interval = interval_s
@@ -1154,6 +1162,7 @@ cdef class pybladerf_devinfo:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_devinfo != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'usb_bus')
                 self.__bladerf_devinfo[0].usb_bus = <uint8_t> value
 
     property usb_addr:
@@ -1163,6 +1172,7 @@ cdef class pybladerf_devinfo:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_devinfo != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'usb_addr')
                 self.__bladerf_devinfo[0].usb_addr = <uint8_t> value
 
     property instance:
@@ -1172,6 +1182,7 @@ cdef class pybladerf_devinfo:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_devinfo != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'instance')
                 self.__bladerf_devinfo[0].instance = <unsigned int> value
 
     property manufacturer:
@@ -1233,6 +1244,7 @@ cdef class pybladerf_version:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_version != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFF, 'major')
                 self.__bladerf_version[0].major = <uint16_t> value
 
     property minor:
@@ -1242,6 +1254,7 @@ cdef class pybladerf_version:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_version != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFF, 'minor')
                 self.__bladerf_version[0].minor = <uint16_t> value
 
     property patch:
@@ -1251,6 +1264,7 @@ cdef class pybladerf_version:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_version != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFF, 'patch')
                 self.__bladerf_version[0].patch = <uint16_t> value
 
     property describe:
@@ -1386,6 +1400,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'freqsel')
                 self.__bladerf_quick_tune[0].freqsel = <uint8_t> value
 
     property vcocap:
@@ -1395,6 +1410,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'vcocap')
                 self.__bladerf_quick_tune[0].vcocap = <uint8_t> value
 
     property nint:
@@ -1404,6 +1420,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFF, 'nint')
                 self.__bladerf_quick_tune[0].nint = <uint16_t> value
 
     property nfrac:
@@ -1413,6 +1430,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'nfrac')
                 self.__bladerf_quick_tune[0].nfrac = <uint32_t> value
 
     property flags:
@@ -1422,6 +1440,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'flags')
                 self.__bladerf_quick_tune[0].flags = <uint8_t> value
 
     property xb_gpio:
@@ -1431,6 +1450,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'xb_gpio')
                 self.__bladerf_quick_tune[0].xb_gpio = <uint8_t> value
 
     property nios_profile:
@@ -1440,6 +1460,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFF, 'nios_profile')
                 self.__bladerf_quick_tune[0].nios_profile = <uint16_t> value
 
     property rffe_profile:
@@ -1449,6 +1470,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'rffe_profile')
                 self.__bladerf_quick_tune[0].rffe_profile = <uint8_t> value
 
     property port:
@@ -1458,6 +1480,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'port')
                 self.__bladerf_quick_tune[0].port = <uint8_t> value
 
     property spdt:
@@ -1467,6 +1490,7 @@ cdef class pybladerf_quick_tune:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_quick_tune != NULL:
+                value = _validate_integer_range(value, 0, 0xFF, 'spdt')
                 self.__bladerf_quick_tune[0].spdt = <uint8_t> value
 
     cdef cbladerf.bladerf_quick_tune *get_ptr(self):
@@ -1509,6 +1533,7 @@ cdef class pybladerf_metadata:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_metadata != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFFFFFFFFFF, 'timestamp')
                 self.__bladerf_metadata[0].timestamp = <uint64_t> value
 
     property flags:
@@ -1518,7 +1543,8 @@ cdef class pybladerf_metadata:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_metadata != NULL:
-                    self.__bladerf_metadata[0].flags = <uint32_t> value
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'flags')
+                self.__bladerf_metadata[0].flags = <uint32_t> value
 
     property status:
         def __get__(self) -> int:
@@ -1527,6 +1553,7 @@ cdef class pybladerf_metadata:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_metadata != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'status')
                 self.__bladerf_metadata[0].status = <uint32_t> value
 
     property actual_count:
@@ -1536,6 +1563,7 @@ cdef class pybladerf_metadata:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_metadata != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'actual_count')
                 self.__bladerf_metadata[0].actual_count = <unsigned int> value
 
     property rx_epoch_id:
@@ -1597,6 +1625,7 @@ cdef class pybladerf_rf_switch_config:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_rf_switch_config != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'tx1_rfic_port')
                 self.__bladerf_rf_switch_config[0].tx1_rfic_port = <uint32_t> value
 
     property tx1_spdt_port:
@@ -1606,6 +1635,7 @@ cdef class pybladerf_rf_switch_config:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_rf_switch_config != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'tx1_spdt_port')
                 self.__bladerf_rf_switch_config[0].tx1_spdt_port = <uint32_t> value
 
     property tx2_rfic_port:
@@ -1615,6 +1645,7 @@ cdef class pybladerf_rf_switch_config:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_rf_switch_config != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'tx2_rfic_port')
                 self.__bladerf_rf_switch_config[0].tx2_rfic_port = <uint32_t> value
 
     property tx2_spdt_port:
@@ -1624,6 +1655,7 @@ cdef class pybladerf_rf_switch_config:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_rf_switch_config != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'tx2_spdt_port')
                 self.__bladerf_rf_switch_config[0].tx2_spdt_port = <uint32_t> value
 
     property rx1_rfic_port:
@@ -1633,6 +1665,7 @@ cdef class pybladerf_rf_switch_config:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_rf_switch_config != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'rx1_rfic_port')
                 self.__bladerf_rf_switch_config[0].rx1_rfic_port = <uint32_t> value
 
     property rx1_spdt_port:
@@ -1642,6 +1675,7 @@ cdef class pybladerf_rf_switch_config:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_rf_switch_config != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'rx1_spdt_port')
                 self.__bladerf_rf_switch_config[0].rx1_spdt_port = <uint32_t> value
 
     property rx2_rfic_port:
@@ -1651,6 +1685,7 @@ cdef class pybladerf_rf_switch_config:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_rf_switch_config != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'rx2_rfic_port')
                 self.__bladerf_rf_switch_config[0].rx2_rfic_port = <uint32_t> value
 
     property rx2_spdt_port:
@@ -1660,6 +1695,7 @@ cdef class pybladerf_rf_switch_config:
 
         def __set__(self, value: int | None) -> None:
             if value is not None and self.__bladerf_rf_switch_config != NULL:
+                value = _validate_integer_range(value, 0, 0xFFFFFFFF, 'rx2_spdt_port')
                 self.__bladerf_rf_switch_config[0].rx2_spdt_port = <uint32_t> value
 
     cdef cbladerf.bladerf_rf_switch_config *get_ptr(self):
@@ -2503,16 +2539,11 @@ cdef class PyBladerfDevice:
         return gain
 
     def pybladerf_get_rfic_register(self, address: int) -> int:
-        """Read-only читання RFIC-регістра (`bladerf_get_rfic_register`).
-
-        RFIC-HEALTH-001B: BBPLL lock (0x05E), RX/TX RF PLL lock
-        (0x247/0x287), RX/TX RF PLL cal done (0x244/0x284). Це САМЕ
-        read-only виклик — не змінює стан RFIC (на відміну від
-        `pybladerf_set_rfic_register`, який тут навмисно НЕ обгорнутий:
-        write-шлях лишається окремим рішенням, не випадковим побічним
-        ефектом наявності read-обгортки).
-        """
+        """Read one AD9361 register for RF state diagnosis."""
         cdef uint8_t val
+        address = self.__validate_uint16(address, 'address')
+        if address > 0x3FF:
+            raise ValueError('address must fit the AD9361 10-bit register map')
         result = cbladerf.bladerf_get_rfic_register(
             self.__bladerf_device, address, &val)
         raise_error('pybladerf_get_rfic_register()', result)
@@ -2967,6 +2998,18 @@ cdef class PyBladerfDevice:
         return quick_tune
 
     def pybladerf_set_correction(self, channel: int, correction: pybladerf_correction, value: int) -> None:
+        if correction in (pybladerf_correction.PYBLADERF_CORR_DCOFF_I,
+                          pybladerf_correction.PYBLADERF_CORR_DCOFF_Q):
+            if not isinstance(value, (int, np.integer)) or \
+                    value < -2048 or value > 2048:
+                raise ValueError('DC offset correction must be in [-2048, 2048]')
+        elif correction in (pybladerf_correction.PYBLADERF_CORR_PHASE,
+                            pybladerf_correction.PYBLADERF_CORR_GAIN):
+            if not isinstance(value, (int, np.integer)) or \
+                    value < -4096 or value > 4096:
+                raise ValueError('phase/gain correction must be in [-4096, 4096]')
+        else:
+            raise ValueError('unsupported correction type')
         result = cbladerf.bladerf_set_correction(self.__bladerf_device, channel, correction, <int16_t> value)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_correction()', result)
@@ -3188,6 +3231,18 @@ cdef class PyBladerfDevice:
                 value > 0xFFFFFFFF:
             qualifier = 'positive uint32' if positive else 'uint32'
             raise ValueError(f'{name} must fit {qualifier}')
+        return int(value)
+
+    def __validate_uint16(self, value, name: str) -> int:
+        if not isinstance(value, (int, np.integer)) or value < 0 or \
+                value > 0xFFFF:
+            raise ValueError(f'{name} must fit uint16')
+        return int(value)
+
+    def __validate_uint8(self, value, name: str) -> int:
+        if not isinstance(value, (int, np.integer)) or value < 0 or \
+                value > 0xFF:
+            raise ValueError(f'{name} must fit uint8')
         return int(value)
 
     def __validate_uint64(self, value, name: str,
@@ -3495,6 +3550,7 @@ cdef class PyBladerfDevice:
         return trim
 
     def pybladerf_trim_dac_write(self, value: int) -> None:
+        value = self.__validate_uint16(value, 'value')
         result = cbladerf.bladerf_trim_dac_write(self.__bladerf_device, <uint16_t> value)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_trim_dac_write()', result)
@@ -3523,6 +3579,7 @@ cdef class PyBladerfDevice:
         return value
 
     def pybladerf_write_trigger(self, channel: int, trigger_signal: pybladerf_trigger, value: int) -> None:
+        value = self.__validate_uint8(value, 'value')
         result = cbladerf.bladerf_write_trigger(self.__bladerf_device, channel, trigger_signal, <uint8_t> value)
         _dispatch_rf_events_then_raise(self, 'pybladerf_write_trigger()', result)
 
@@ -3628,22 +3685,12 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_get_rffe_control()', result)
         return value
 
-    def pybladerf_get_rfic_register(self, address: int) -> int:
-        """Read one RFIC (AD9361) register over SPI.
-
-        Needed because no FPGA-side register reflects the RFIC's internal
-        state: the ENSM state, the digital datapath status and the filter
-        enables live only here. Without this an RFIC stuck with a gated
-        TX digital clock is indistinguishable from a healthy one, since
-        the FPGA enable pins read correct in both cases.
-        """
-        cdef uint8_t value
-        result = cbladerf.bladerf_get_rfic_register(self.__bladerf_device, <uint16_t> address, &value)
-        raise_error('pybladerf_get_rfic_register()', result)
-        return value
-
     def pybladerf_set_rfic_register(self, address: int, value: int) -> None:
         """Write one RFIC (AD9361) register over SPI."""
+        address = self.__validate_uint16(address, 'address')
+        if address > 0x3FF:
+            raise ValueError('address must fit the AD9361 10-bit register map')
+        value = self.__validate_uint8(value, 'value')
         result = cbladerf.bladerf_set_rfic_register(self.__bladerf_device, <uint16_t> address, <uint8_t> value)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rfic_register()', result)
@@ -3727,11 +3774,18 @@ cdef class PyBladerfDevice:
 
     def pybladerf_get_pll_register(self, address: int) -> int:
         cdef uint32_t value
+        address = self.__validate_uint8(address, 'address')
+        if address > 3:
+            raise ValueError('ADF400x register address must be in [0, 3]')
         result = cbladerf.bladerf_get_pll_register(self.__bladerf_device, <uint8_t> address, &value)
         raise_error('pybladerf_get_pll_register()', result)
         return value
 
     def pybladerf_set_pll_register(self, address: int, value: int) -> None:
+        address = self.__validate_uint8(address, 'address')
+        if address > 3:
+            raise ValueError('ADF400x register address must be in [0, 3]')
+        value = self.__validate_uint32(value, 'value')
         result = cbladerf.bladerf_set_pll_register(self.__bladerf_device, <uint8_t> address, <uint32_t> value)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_pll_register()', result)
