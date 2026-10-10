@@ -1960,6 +1960,7 @@ cdef void *__tx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
     cdef uint8_t *buffer_ptr
     cdef int valid_length
     cdef int result
+    cdef size_t valid_bytes
 
     if samples != NULL:
         __tx_complete_callback_SC16_Q11(dev, stream, meta, samples, num_samples, user_data)
@@ -1987,6 +1988,10 @@ cdef void *__tx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
             return PYBLADERF_STREAM_SHUTDOWN
         if valid_length == 0:
             return PYBLADERF_STREAM_NO_DATA
+        valid_bytes = <size_t>valid_length * async_data.bytes_per_sample
+        memset(np_buffer_ptr + valid_bytes, 0,
+               (num_samples - <size_t>valid_length) *
+               async_data.bytes_per_sample)
         memcpy(
             buffer_ptr,
             np_buffer_ptr,
@@ -2009,6 +2014,7 @@ cdef void *__tx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
     cdef uint8_t *buffer_ptr
     cdef int valid_length
     cdef int result
+    cdef size_t valid_bytes
 
     if samples != NULL:
         __tx_complete_callback_SC8_Q7(dev, stream, meta, samples, num_samples, user_data)
@@ -2035,6 +2041,10 @@ cdef void *__tx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
             return PYBLADERF_STREAM_SHUTDOWN
         if valid_length == 0:
             return PYBLADERF_STREAM_NO_DATA
+        valid_bytes = <size_t>valid_length * async_data.bytes_per_sample
+        memset(np_buffer_ptr + valid_bytes, 0,
+               (num_samples - <size_t>valid_length) *
+               async_data.bytes_per_sample)
         memcpy(
             buffer_ptr,
             np_buffer_ptr,
@@ -3021,9 +3031,17 @@ cdef class PyBladerfDevice:
 
     def pybladerf_init_rx_stream(self, num_buffers: int, data_format: pybladerf_format, samples_per_buffer: int, num_transfers: int) -> pybladerf_stream:
         cdef pybladerf_stream pystream = pybladerf_stream()
-        cdef pybladerf_async_data* async_data = <pybladerf_async_data*> malloc(sizeof(pybladerf_async_data))
+        cdef pybladerf_async_data* async_data
         cdef void **buffers
         cdef int result = -1
+
+        if data_format not in (pybladerf_format.PYBLADERF_FORMAT_SC16_Q11,
+                               pybladerf_format.PYBLADERF_FORMAT_SC8_Q7):
+            raise raise_error('pybladerf_init_rx_stream', -8)
+
+        async_data = <pybladerf_async_data*> malloc(sizeof(pybladerf_async_data))
+        if async_data == NULL:
+            raise MemoryError('Unable to allocate RX stream state')
 
         async_data.bytes_per_sample = 4 if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11 else 2
         async_data.package_size = USB_PACKAGE_SIZE_SS if self.pybladerf_device_speed() == pybladerf_dev_speed.PYBLADERF_DEVICE_SPEED_SUPER else USB_PACKAGE_SIZE_HS
@@ -3038,8 +3056,6 @@ cdef class PyBladerfDevice:
             result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __rx_callback_SC16_Q11, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
         elif data_format == pybladerf_format.PYBLADERF_FORMAT_SC8_Q7:
             result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __rx_callback_SC8_Q7, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
-        else:
-            raise raise_error('pybladerf_init_rx_stream', -8)
         if result < 0:
             free(async_data)
 
@@ -3049,9 +3065,17 @@ cdef class PyBladerfDevice:
 
     def pybladerf_init_tx_stream(self, num_buffers: int, data_format: pybladerf_format, samples_per_buffer: int, num_transfers: int) -> pybladerf_stream:
         cdef pybladerf_stream pystream = pybladerf_stream()
-        cdef pybladerf_async_data* async_data = <pybladerf_async_data*> malloc(sizeof(pybladerf_async_data))
+        cdef pybladerf_async_data* async_data
         cdef void **buffers
         cdef int result = -1
+
+        if data_format not in (pybladerf_format.PYBLADERF_FORMAT_SC16_Q11,
+                               pybladerf_format.PYBLADERF_FORMAT_SC8_Q7):
+            raise raise_error('pybladerf_init_tx_stream', -8)
+
+        async_data = <pybladerf_async_data*> malloc(sizeof(pybladerf_async_data))
+        if async_data == NULL:
+            raise MemoryError('Unable to allocate TX stream state')
 
         async_data.bytes_per_sample = 4 if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11 else 2
         async_data.package_size = USB_PACKAGE_SIZE_SS if self.pybladerf_device_speed() == pybladerf_dev_speed.PYBLADERF_DEVICE_SPEED_SUPER else USB_PACKAGE_SIZE_HS
@@ -3066,9 +3090,6 @@ cdef class PyBladerfDevice:
             result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __tx_callback_SC16_Q11, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
         elif data_format == pybladerf_format.PYBLADERF_FORMAT_SC8_Q7:
             result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __tx_callback_SC8_Q7, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
-        else:
-            raise raise_error('pybladerf_init_tx_stream', -8)
-
         if result < 0:
             free(async_data)
 
@@ -3101,7 +3122,18 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_submit_stream_buffer_nb()', result)
 
     def pybladerf_deinit_stream(self, stream: pybladerf_stream) -> None:
-        cbladerf.bladerf_deinit_stream(stream.get_ptr())
+        cdef cbladerf.bladerf_stream *c_stream = stream.get_ptr()
+        cdef pybladerf_async_data *async_data
+
+        if c_stream == NULL:
+            return
+
+        async_data = <pybladerf_async_data*> c_stream.user_data
+        cbladerf.bladerf_deinit_stream(c_stream)
+        # libbladeRF owns its stream buffers, but user_data belongs to this
+        # wrapper. Release it only after native deinit has joined callbacks.
+        free(async_data)
+        stream.get_double_ptr()[0] = NULL
         Py_DECREF(stream)
 
     def pybladerf_set_stream_timeout(self, direction: pybladerf_direction, timeout: int) -> None:
