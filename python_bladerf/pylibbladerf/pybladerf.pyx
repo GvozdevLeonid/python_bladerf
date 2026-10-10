@@ -374,6 +374,7 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         # event may describe either direction. An older consumer cannot
         # safely keep either direction valid when it cannot classify it.
         return {**timestamp_fields, **channel_fields, **invalid_rx_fields,
+                'rx_epoch_valid': False,
                 'tx_link_valid': False,
                 'tx_valid': False,
                 'tx_rfic_state_valid': False,
