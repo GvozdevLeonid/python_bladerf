@@ -2915,11 +2915,11 @@ cdef class PyBladerfDevice:
         # returning an error (for example, an FPGA epoch ARM failure). Drain
         # them before raise_error so Python subscribers see the failure on
         # the same call that caused it.
-        events_dispatched = self.pybladerf_dispatch_rf_events()
-        if result == 0 and not events_dispatched:
-            raise_error(
-                'pybladerf_rx_transition_begin() RF events pending',
-                cbladerf.BLADERF_ERR_UNEXPECTED)
+        # begin is asynchronous and its transaction ID is the recovery handle
+        # if another dispatcher currently owns callback delivery. Keep that
+        # ID available; the durable native ring and poller will deliver the
+        # event, while sync_rx still refuses IQ until its own drain succeeds.
+        self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_rx_transition_begin()', result)
         return transaction_id
 
