@@ -2755,6 +2755,12 @@ cdef class PyBladerfDevice:
             if rx_result != cbladerf.BLADERF_ERR_WOULD_BLOCK:
                 close_result = cbladerf.bladerf_rx_capture_close(
                     self.__bladerf_device, c_channel)
+        if rx_result != 0 or close_result != 0:
+            # A failed read/close is not an IQ delivery result. Native RX may
+            # have copied a valid prefix before its terminal status; do not
+            # leave that prefix (or stale caller data) available to Python
+            # code that catches the exception and reuses the array.
+            samples[:2 * num_samples].fill(0)
         try:
             events_dispatched = self.pybladerf_dispatch_rf_events()
         except BaseException:
@@ -3317,6 +3323,11 @@ cdef class PyBladerfDevice:
 
         with nogil:
             result = cbladerf.bladerf_sync_rx(self.__bladerf_device, c_samples_ptr, c_num_samples, c_metadata_ptr, c_timeout_ms)
+        if result != 0:
+            # sync_rx can return an error after copying a valid prefix. The
+            # Python API raises below, so never leave an ambiguous partial
+            # block in a caller-owned array on that failure path.
+            samples[:2 * num_samples].fill(0)
         try:
             events_dispatched = self.pybladerf_dispatch_rf_events()
         except BaseException:
