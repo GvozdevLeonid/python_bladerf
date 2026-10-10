@@ -107,6 +107,8 @@ def test_version_description_keeps_owned_python_bytes_alive():
 def test_register_and_correction_inputs_reject_narrowing_before_native_call():
     device = PyBladerfDevice()
     with pytest.raises(ValueError):
+        device.pybladerf_schedule_retune(0x100000000, 0, 1)
+    with pytest.raises(ValueError):
         device.pybladerf_get_rfic_register(0x400)
     with pytest.raises(ValueError):
         device.pybladerf_set_rfic_register(0x400, 0)

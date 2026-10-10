@@ -2965,15 +2965,19 @@ cdef class PyBladerfDevice:
     def pybladerf_schedule_retune(self, channel: int, timestamp: int, frequency: int, quick_tune: pybladerf_quick_tune | None = None) -> None:
         cdef cbladerf.bladerf_quick_tune *c_quick_tune_ptr = NULL
         cdef pybladerf_quick_tune quick_tune_link
+        cdef int c_channel
         if isinstance(quick_tune, pybladerf_quick_tune):
             quick_tune_link = quick_tune
             c_quick_tune_ptr = <cbladerf.bladerf_quick_tune*> quick_tune_link.get_ptr()
 
         cdef uint64_t c_timestamp
         cdef uint64_t c_frequency
-        cdef int c_channel = <int> channel
         cdef int result
 
+        if not isinstance(channel, (int, np.integer)) or channel < 0 or \
+                channel > 3:
+            raise ValueError('channel must be a valid bladeRF channel (0..3)')
+        c_channel = channel
         timestamp = self.__validate_uint64(timestamp, 'timestamp')
         frequency = self.__validate_uint64(frequency, 'frequency', True)
         c_timestamp = <uint64_t> timestamp
