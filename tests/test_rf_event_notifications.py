@@ -708,6 +708,7 @@ def test_lo_pll_calibration_and_nios_intermediate_events_are_invalid():
     (38, "tx_transport_error"),
     (39, "tx_rfic_state_valid"),
     (40, "tx_rfic_state_invalid"),
+    (41, "tx_retune_failed"),
 ])
 def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_name):
     assert _rf_event_name(event_type) == event_name
@@ -725,6 +726,11 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
     if event_type in (33, 34, 37):
         assert fields["tx_rfic_state_valid"] is False
         assert fields["tx_valid"] is False
+    if event_type == 41:
+        assert fields["tx_link_valid"] is False
+        assert fields["tx_rfic_state_valid"] is False
+        assert fields["tx_valid"] is False
+        assert fields["tx_retune_failure_count"] == 0x12345678
     if event_type == 36:
         assert fields["tx_rfic_state_valid"] is True
         assert fields["tx_valid"] is True
