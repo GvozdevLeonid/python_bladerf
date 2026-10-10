@@ -92,6 +92,14 @@ def _reject_rf_event_poller_close(poller_thread, current_thread) -> None:
             'pybladerf_close() cannot run from an RF event callback')
 
 
+def _reject_rf_event_callback_close(dispatch_thread_id,
+                                    current_thread_id: int) -> None:
+    if (dispatch_thread_id is not None and
+            dispatch_thread_id == current_thread_id):
+        raise RuntimeError(
+            'pybladerf_close() cannot run from an RF event callback')
+
+
 def _clear_sync_rx_output(samples, num_samples: int) -> None:
     """Clear exactly the interleaved IQ range passed to native sync_rx."""
     # The public validator accepts any C-contiguous shape. Flattening preserves
@@ -2372,6 +2380,7 @@ cdef class PyBladerfDevice:
         self.__rx_event_dispatch_deferred = False
         self.__rf_event_dispatch_lock = threading.RLock()
         self.__rf_event_lifecycle_lock = threading.RLock()
+        self.__rf_event_dispatch_thread_id = None
         self.__rf_event_closing = False
         self.__rf_event_poll_stop = None
         self.__rf_event_poll_thread = None
@@ -2420,6 +2429,8 @@ cdef class PyBladerfDevice:
         # active dispatch and bypass the normal poller join.
         _reject_rf_event_poller_close(
             self.__rf_event_poll_thread, threading.current_thread())
+        _reject_rf_event_callback_close(
+            self.__rf_event_dispatch_thread_id, threading.get_ident())
 
         # Serialize close against callback registration. Otherwise add() can
         # observe a live poller just before close stops it, leaving a callback
@@ -2586,8 +2597,14 @@ cdef class PyBladerfDevice:
                     self.__rx_delivery_revoked, exc,
                     self.__rf_event_callback_errors)
             self.__rx_dispatch_rejected_iq = True
-        _deliver_rf_event(callbacks, self.__rf_event_callback_errors,
-                          notification)
+            self.__rf_event_dispatching = True
+            self.__rf_event_dispatch_thread_id = threading.get_ident()
+            try:
+                _deliver_rf_event(callbacks, self.__rf_event_callback_errors,
+                                  notification)
+            finally:
+                self.__rf_event_dispatch_thread_id = None
+                self.__rf_event_dispatching = False
 
     def pybladerf_rf_events_since(self, after_sequence=None) -> dict:
         cdef cbladerf.bladerf_rf_event events[64]
@@ -2662,6 +2679,7 @@ cdef class PyBladerfDevice:
         if not self.__rf_event_dispatch_lock.acquire(False):
             return False
         self.__rf_event_dispatching = True
+        self.__rf_event_dispatch_thread_id = threading.get_ident()
         callback_errors_before = len(self.__rf_event_callback_errors)
         try:
             previous_cursor = self.__rf_event_cursor
@@ -2690,6 +2708,7 @@ cdef class PyBladerfDevice:
                 current_delivery_revoked = True
             self.__rx_dispatch_rejected_iq = current_delivery_revoked
         finally:
+            self.__rf_event_dispatch_thread_id = None
             self.__rf_event_dispatching = False
             self.__rf_event_dispatch_lock.release()
         return len(self.__rf_event_callback_errors) == callback_errors_before

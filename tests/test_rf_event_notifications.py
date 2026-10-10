@@ -77,6 +77,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     pybladerf_trigger,
     _rf_event_poll_loop,
     _reject_rf_event_poller_close,
+    _reject_rf_event_callback_close,
     _dispatch_rf_event_batch,
     pybladerf_log_set_verbosity,
     _mark_rf_event_validity_untrusted,
@@ -599,6 +600,16 @@ def test_close_is_rejected_from_event_poller_callback_thread():
     with pytest.raises(RuntimeError, match="cannot run from an RF event callback"):
         _reject_rf_event_poller_close(poller_thread, poller_thread)
     _reject_rf_event_poller_close(object(), poller_thread)
+
+
+def test_close_is_rejected_from_any_rf_event_dispatch_thread():
+    current_thread_id = threading.get_ident()
+    with pytest.raises(RuntimeError, match="cannot run from an RF event callback"):
+        _reject_rf_event_callback_close(current_thread_id,
+                                        current_thread_id)
+    _reject_rf_event_callback_close(current_thread_id + 1,
+                                    current_thread_id)
+    _reject_rf_event_callback_close(None, current_thread_id)
 
 
 @pytest.mark.parametrize("failure", [
