@@ -3035,6 +3035,9 @@ cdef class PyBladerfDevice:
         cdef void **buffers
         cdef int result = -1
 
+        if (num_buffers <= 0 or samples_per_buffer <= 0 or
+                num_transfers <= 0 or num_transfers > num_buffers):
+            raise raise_error('pybladerf_init_rx_stream', -8)
         if data_format not in (pybladerf_format.PYBLADERF_FORMAT_SC16_Q11,
                                pybladerf_format.PYBLADERF_FORMAT_SC8_Q7):
             raise raise_error('pybladerf_init_rx_stream', -8)
@@ -3069,6 +3072,9 @@ cdef class PyBladerfDevice:
         cdef void **buffers
         cdef int result = -1
 
+        if (num_buffers <= 0 or samples_per_buffer <= 0 or
+                num_transfers <= 0 or num_transfers > num_buffers):
+            raise raise_error('pybladerf_init_tx_stream', -8)
         if data_format not in (pybladerf_format.PYBLADERF_FORMAT_SC16_Q11,
                                pybladerf_format.PYBLADERF_FORMAT_SC8_Q7):
             raise raise_error('pybladerf_init_tx_stream', -8)
