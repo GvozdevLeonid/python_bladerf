@@ -944,15 +944,27 @@ def test_unsupported_format_has_public_event_name():
     assert _rf_event_name(25) == "rx_bbpll_locked"
 
 
-def test_rx_scheduled_retune_failure_is_explicit_diagnostic():
+def test_rx_scheduled_retune_failure_revokes_shared_rx_validity():
     assert _rf_event_name(48) == "rx_retune_failed"
     assert _rf_event_validity_fields(48, 7) == {
         "rx_retune_failure_count": 7,
+        "iq_valid": False,
+        "rx_epoch_valid": False,
+        "affected_rx_channels": ["RX1", "RX2"],
     }
     assert _rf_event_name(49) == "rx_retune_status_unavailable"
     assert _rf_event_validity_fields(49, 0) == {
         "rx_retune_status_available": False,
+        "iq_valid": False,
+        "rx_epoch_valid": False,
+        "affected_rx_channels": ["RX1", "RX2"],
     }
+    assert _rx_delivery_revoked_after_events(False, [
+        {"event_name": "rx_retune_failed", "iq_valid": False},
+    ]) is True
+    assert _rx_delivery_revoked_after_events(False, [
+        {"event_name": "rx_retune_status_unavailable", "iq_valid": False},
+    ]) is True
 
 
 def test_async_transport_overrun_exposes_unknown_source_provenance():
