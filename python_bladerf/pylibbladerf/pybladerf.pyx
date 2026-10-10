@@ -3274,6 +3274,8 @@ cdef class PyBladerfDevice:
             raise TypeError(f'{caller}(): samples must be a NumPy array')
         if not samples.flags.c_contiguous:
             raise ValueError(f'{caller}(): samples must be C-contiguous')
+        if direction == 0 and not samples.flags.writeable:
+            raise ValueError(f'{caller}(): RX samples must be writable')
         if not isinstance(num_samples, (int, np.integer)) or \
                 num_samples < 0 or num_samples > 0xFFFFFFFF:
             raise ValueError(f'{caller}(): num_samples must fit uint32')

@@ -198,6 +198,15 @@ def test_tx_profile_and_metadata_fields_reject_integer_wraparound():
         trigger.options = 0x10000000000000000
 
 
+def test_sync_rx_rejects_read_only_output_before_native_call():
+    device = PyBladerfDevice()
+    samples = np.zeros(2, dtype=np.int16)
+    samples.flags.writeable = False
+
+    with pytest.raises(ValueError, match="RX samples must be writable"):
+        device.pybladerf_sync_rx(samples, 1)
+
+
 @pytest.mark.parametrize("result", [0, -18])
 @pytest.mark.parametrize("operation", [
     "pybladerf_trigger_arm()",
