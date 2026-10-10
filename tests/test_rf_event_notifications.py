@@ -78,6 +78,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _rf_event_poll_loop,
     _reject_rf_event_poller_close,
     _reject_rf_event_callback_close,
+    _start_rf_event_poller,
     _dispatch_rf_event_batch,
     pybladerf_log_set_verbosity,
     _mark_rf_event_validity_untrusted,
@@ -610,6 +611,18 @@ def test_close_is_rejected_from_any_rf_event_dispatch_thread():
     _reject_rf_event_callback_close(current_thread_id + 1,
                                     current_thread_id)
     _reject_rf_event_callback_close(None, current_thread_id)
+
+
+def test_poller_start_failure_invokes_fail_closed_handler():
+    class FailedStart:
+        def start(self):
+            raise RuntimeError("thread resources unavailable")
+
+    failures = []
+    with pytest.raises(RuntimeError, match="thread resources unavailable"):
+        _start_rf_event_poller(FailedStart(), failures.append)
+    assert len(failures) == 1
+    assert isinstance(failures[0], RuntimeError)
 
 
 @pytest.mark.parametrize("failure", [

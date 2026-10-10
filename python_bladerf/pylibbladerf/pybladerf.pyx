@@ -100,6 +100,14 @@ def _reject_rf_event_callback_close(dispatch_thread_id,
             'pybladerf_close() cannot run from an RF event callback')
 
 
+def _start_rf_event_poller(poller, on_failure) -> None:
+    try:
+        poller.start()
+    except RuntimeError as exc:
+        on_failure(exc)
+        raise
+
+
 def _clear_sync_rx_output(samples, num_samples: int) -> None:
     """Clear exactly the interleaved IQ range passed to native sync_rx."""
     # The public validator accepts any C-contiguous shape. Flattening preserves
@@ -2577,7 +2585,16 @@ cdef class PyBladerfDevice:
                     )
                     self.__rf_event_poll_stop = stop_event
                     self.__rf_event_poll_thread = poller
-                    poller.start()
+                    try:
+                        _start_rf_event_poller(
+                            poller, self._record_rf_event_poller_error)
+                    except RuntimeError:
+                        # Thread creation is part of the event-delivery
+                        # contract. Do not leave a registered observer paired
+                        # with a non-started thread and an open RX fence.
+                        self.__rf_event_poll_stop = None
+                        self.__rf_event_poll_thread = None
+                        raise
 
     def pybladerf_remove_rf_event_callback(self, callback) -> None:
         with self.__rf_event_dispatch_lock:
