@@ -375,6 +375,8 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         # safely keep either direction valid when it cannot classify it.
         return {**timestamp_fields, **channel_fields, **invalid_rx_fields,
                 'tx_link_valid': False,
+                'tx_valid': False,
+                'tx_rfic_state_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 'event_type_unknown': True}
     reasons = {
