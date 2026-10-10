@@ -685,6 +685,7 @@ def test_lo_pll_calibration_and_nios_intermediate_events_are_invalid():
     (35, "tx_counter_reset"),
     (36, "tx_status_recovered"),
     (37, "tx_epoch_invalid"),
+    (38, "tx_transport_error"),
 ])
 def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_name):
     assert _rf_event_name(event_type) == event_name
