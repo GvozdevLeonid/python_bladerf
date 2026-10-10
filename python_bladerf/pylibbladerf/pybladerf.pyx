@@ -285,10 +285,6 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         return {'tx_link_valid': False,
                 'tx_rfic_state_valid': False,
                 'tx_valid': False,
-                **({'tx_frequency_valid': False}
-                   if event_type ==
-                       cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE
-                   else {}),
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type in (cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE,
@@ -297,6 +293,10 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         return {'tx_link_valid': False,
                 'tx_rfic_state_valid': False,
                 'tx_valid': False,
+                **({'tx_frequency_valid': False}
+                   if event_type ==
+                       cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE
+                   else {}),
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     channel_fields = (
