@@ -1990,7 +1990,7 @@ cdef void *__tx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
         memcpy(
             buffer_ptr,
             np_buffer_ptr,
-            valid_length * async_data.bytes_per_sample,
+            num_samples * async_data.bytes_per_sample,
         )
         return <void*> buffer_ptr
 
@@ -2038,7 +2038,7 @@ cdef void *__tx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
         memcpy(
             buffer_ptr,
             np_buffer_ptr,
-            valid_length * async_data.bytes_per_sample,
+            num_samples * async_data.bytes_per_sample,
         )
         return <void*> buffer_ptr
 
@@ -3459,6 +3459,12 @@ cdef class PyBladerfDevice:
         raise RuntimeError('set_rx_callback_with_metadata() failed: Device not initialized!')
 
     def set_tx_callback(self, tx_callback_function: Callable[[Self, pybladerf_stream, np.ndarray[Any, Any], int, int], int]) -> None:
+        """Install an async TX producer.
+
+        The callback may lower ``valid_num_samples`` to send a valid prefix;
+        the remaining samples in that fixed-size transfer are transmitted as
+        zeros. Return 1 to submit no data, or another nonzero value to stop.
+        """
         global global_callbacks
 
         if self.__bladerf_device is not NULL:
