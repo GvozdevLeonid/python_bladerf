@@ -761,14 +761,6 @@ PYBLADERF_TRIGGER_REG_FIRE = <uint8_t> (1 << 1)
 PYBLADERF_TRIGGER_REG_MASTER = <uint8_t> (1 << 2)
 PYBLADERF_TRIGGER_REG_LINE = <uint8_t> (1 << 3)
 
-cdef int PYMETADATA_TIMESTAMP_SIZE = sizeof(uint64_t)
-cdef int PYMETADATA_FLAGS_SIZE = sizeof(uint32_t)
-cdef int PYMETADATA_TIMESTAMP_OFFSET = sizeof(uint32_t)
-cdef int PYMETADATA_FLAGS_OFFSET = PYMETADATA_TIMESTAMP_OFFSET + PYMETADATA_TIMESTAMP_SIZE
-cdef int PYMETADATA_HEADER_SIZE = PYMETADATA_FLAGS_OFFSET + PYMETADATA_FLAGS_SIZE
-cdef int USB_PACKAGE_SIZE_SS = 2048
-cdef int USB_PACKAGE_SIZE_HS = 1024
-
 # ---- ERROR ---- #
 class PYBLADERF_ERR(Exception):
     def __init__(self, message, code):
@@ -3305,9 +3297,6 @@ cdef class PyBladerfDevice:
             raise MemoryError('Unable to allocate RX stream state')
 
         async_data.bytes_per_sample = 4 if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11 else 2
-        async_data.package_size = USB_PACKAGE_SIZE_SS if self.pybladerf_device_speed() == pybladerf_dev_speed.PYBLADERF_DEVICE_SPEED_SUPER else USB_PACKAGE_SIZE_HS
-        async_data.packages_per_buffer = samples_per_buffer // (async_data.package_size // async_data.bytes_per_sample)
-        async_data.samples_per_package = (samples_per_buffer - PYMETADATA_HEADER_SIZE) // async_data.bytes_per_sample
         async_data.pystream = <void*>pystream
         async_data.tx_complete = False
 
@@ -3345,9 +3334,6 @@ cdef class PyBladerfDevice:
             raise MemoryError('Unable to allocate TX stream state')
 
         async_data.bytes_per_sample = 4 if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11 else 2
-        async_data.package_size = USB_PACKAGE_SIZE_SS if self.pybladerf_device_speed() == pybladerf_dev_speed.PYBLADERF_DEVICE_SPEED_SUPER else USB_PACKAGE_SIZE_HS
-        async_data.packages_per_buffer = samples_per_buffer // (async_data.package_size // async_data.bytes_per_sample)
-        async_data.samples_per_package = (samples_per_buffer - PYMETADATA_HEADER_SIZE) // async_data.bytes_per_sample
         async_data.pystream = <void*>pystream
         async_data.tx_complete = False
 

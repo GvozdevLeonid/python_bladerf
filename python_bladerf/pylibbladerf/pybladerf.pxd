@@ -32,10 +32,6 @@ cdef struct pybladerf_async_data:
 
     int bytes_per_sample
 
-    int package_size
-    int packages_per_buffer
-    int samples_per_package
-
     c_bool tx_complete
 
 # ---- STRUCT ---- #
