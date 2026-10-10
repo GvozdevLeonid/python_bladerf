@@ -535,10 +535,13 @@ def _mark_rf_event_validity_untrusted(events: list) -> list:
 
 
 def _rf_event_notifications(events, history_complete: bool,
-                            after_sequence: int, observed_sequence: int) -> list:
-    """Add an explicit notification when the bounded native event ring lost
-    entries. Callbacks must learn that their RF state history is incomplete;
-    a side-channel error list alone is too easy for consumers to miss."""
+                            after_sequence: int, observed_sequence: int,
+                            incomplete_reason: str = 'overrun') -> list:
+    """Notify consumers whenever an event batch cannot establish validity.
+
+    A ring overrun, invalid cursor, or a page larger than the caller's buffer
+    all require fail-closed validity handling, but only the first loses events.
+    """
     notifications = []
     if not history_complete:
         _mark_rf_event_validity_untrusted(events)
@@ -552,7 +555,7 @@ def _rf_event_notifications(events, history_complete: bool,
             'rfic_status': 0,
             'fpga_state': None,
             'event_type': None,
-            'event_name': 'rf_event_history_lost',
+            'event_name': 'rf_event_history_incomplete',
             'flags': 0,
             'error_code': None,
             # A missing event may have revoked the last certificate. The
@@ -566,6 +569,7 @@ def _rf_event_notifications(events, history_complete: bool,
             'tx_frequency_valid': False,
             'affected_tx_channels': ['TX1', 'TX2'],
             'history_complete': False,
+            'incomplete_reason': incomplete_reason,
             'after_sequence': int(after_sequence),
             'observed_through_sequence': int(observed_sequence),
         })
@@ -602,10 +606,13 @@ def _dispatch_rf_event_batch(callbacks, callback_errors, result,
                              previous_cursor: int) -> list:
     if not result['history_complete']:
         callback_errors.append(
-            {'error': 'RF event history overrun', 'history_complete': False})
+            {'error': 'RF event history incomplete',
+             'history_complete': False,
+             'incomplete_reason': result.get('incomplete_reason', 'overrun')})
     notifications = _rf_event_notifications(
         result['events'], result['history_complete'], previous_cursor,
-        result['next_sequence'])
+        result['next_sequence'],
+        result.get('incomplete_reason', 'overrun'))
     for event in notifications:
         _deliver_rf_event(callbacks, callback_errors, event)
     return notifications
@@ -2563,9 +2570,17 @@ cdef class PyBladerfDevice:
             })
         if not complete:
             _mark_rf_event_validity_untrusted(items)
+        if result == cbladerf.BLADERF_ERR_MEM:
+            incomplete_reason = 'page_capacity'
+        elif result != 0:
+            incomplete_reason = 'invalid_cursor'
+        else:
+            incomplete_reason = 'history_overrun'
         _correlate_rx_invalidation_channel(items)
         return {'events': items, 'next_sequence': next_sequence,
-                'history_complete': bool(complete)}
+                'history_complete': bool(complete),
+                'incomplete_reason': (incomplete_reason if not complete
+                                      else None)}
 
     def pybladerf_dispatch_rf_events(self) -> bool:
         # Do not consume the library's event history merely because an API

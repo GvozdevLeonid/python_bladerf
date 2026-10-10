@@ -12,6 +12,13 @@ backoff capped at one second. A successful poll restores the normal poll
 interval and clears the outage state. Native event history remains the source
 of truth; without subscribers, API calls do not consume it.
 
+An incomplete native event batch is delivered as
+`rf_event_history_incomplete`, with `incomplete_reason` set to
+`history_overrun`, `page_capacity`, or `invalid_cursor`. Each case revokes
+validity until event delivery catches up or the cursor is resynchronized;
+`page_capacity` means the wrapper will fetch the remaining page on its next
+poll and does not claim that the native ring overwrote events.
+
 `rx_stream_overrun` notifications always set `iq_valid=False` and now expose
 `overrun_source` as `fpga_rx_loss_counter`, `sync_rx_queue`,
 `async_usb_transport`, `timestamp_discontinuity`, or `runtime_state_fault`.

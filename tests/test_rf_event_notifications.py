@@ -389,7 +389,7 @@ def test_async_rx_metadata_snapshot_marks_unavailable_epoch_explicitly():
     assert "iq_valid" not in metadata
 
 
-def test_dispatch_synthesizes_history_loss_before_retained_events():
+def test_dispatch_synthesizes_history_overrun_before_retained_events():
     retained = [
         {"event_name": "rx_data_invalidated", "flags": 1,
          "iq_valid": False},
@@ -402,14 +402,16 @@ def test_dispatch_synthesizes_history_loss_before_retained_events():
     notifications = _dispatch_rf_event_batch(
         [received.append], errors,
         {"events": retained, "history_complete": False,
-         "next_sequence": 69}, previous_cursor=4)
+         "next_sequence": 69, "incomplete_reason": "history_overrun"},
+        previous_cursor=4)
 
     assert [event["event_name"] for event in notifications] == [
-        "rf_event_history_lost", "rx_data_invalidated",
+        "rf_event_history_incomplete", "rx_data_invalidated",
         "rx_first_valid_host_data", "tx_link_valid"]
     assert notifications[0]["after_sequence"] == 4
     assert notifications[0]["observed_through_sequence"] == 69
     assert notifications[0]["history_complete"] is False
+    assert notifications[0]["incomplete_reason"] == "history_overrun"
     assert notifications[0]["iq_valid"] is False
     assert notifications[0]["rx_epoch_valid"] is False
     assert notifications[0]["affected_rx_channels"] == ["RX1", "RX2"]
@@ -424,8 +426,22 @@ def test_dispatch_synthesizes_history_loss_before_retained_events():
     assert notifications[3]["tx_link_valid"] is False
     assert notifications[3]["validity_untrusted"] is True
     assert received == notifications
-    assert errors == [{"error": "RF event history overrun",
-                       "history_complete": False}]
+    assert errors == [{"error": "RF event history incomplete",
+                       "history_complete": False,
+                       "incomplete_reason": "history_overrun"}]
+
+
+def test_dispatch_reports_page_capacity_without_claiming_ring_overrun():
+    received = []
+    notifications = _dispatch_rf_event_batch(
+        [received.append], [],
+        {"events": [], "history_complete": False, "next_sequence": 64,
+         "incomplete_reason": "page_capacity"}, previous_cursor=0)
+
+    assert notifications[0]["event_name"] == "rf_event_history_incomplete"
+    assert notifications[0]["incomplete_reason"] == "page_capacity"
+    assert notifications[0]["iq_valid"] is False
+    assert received == notifications
 
 
 def test_history_loss_taints_events_returned_from_native_history_query():
@@ -445,7 +461,7 @@ def test_history_loss_taints_events_returned_from_native_history_query():
     ]
 
 
-def test_history_loss_notification_reaches_callbacks_and_records_errors():
+def test_history_incomplete_notification_reaches_callbacks_and_records_errors():
     received = []
     errors = []
 
@@ -454,14 +470,16 @@ def test_history_loss_notification_reaches_callbacks_and_records_errors():
 
     _dispatch_rf_event_batch(
         [received.append, broken_callback], errors,
-        {"events": [], "history_complete": False, "next_sequence": 100},
+        {"events": [], "history_complete": False, "next_sequence": 100,
+         "incomplete_reason": "history_overrun"},
         previous_cursor=0)
 
     event = received[0]
     assert received == [event]
     assert len(errors) == 2
-    assert errors[0] == {"error": "RF event history overrun",
-                         "history_complete": False}
+    assert errors[0] == {"error": "RF event history incomplete",
+                         "history_complete": False,
+                         "incomplete_reason": "history_overrun"}
     assert errors[1]["event"] == event
     assert "consumer failed" in errors[1]["error"]
 
@@ -1056,10 +1074,12 @@ def test_incomplete_event_history_revokes_tx_rfic_validity():
     assert marked[0]["tx_frequency_valid"] is False
 
 
-def test_event_history_lost_notification_revokes_tx_rfic_certificate():
-    notifications = _rf_event_notifications([], False, 12, 99)
+def test_event_history_incomplete_notification_revokes_tx_rfic_certificate():
+    notifications = _rf_event_notifications(
+        [], False, 12, 99, "history_overrun")
     assert len(notifications) == 1
-    assert notifications[0]["event_name"] == "rf_event_history_lost"
+    assert notifications[0]["event_name"] == "rf_event_history_incomplete"
+    assert notifications[0]["incomplete_reason"] == "history_overrun"
     assert notifications[0]["tx_link_valid"] is False
     assert notifications[0]["tx_valid"] is False
     assert notifications[0]["tx_rfic_state_valid"] is False

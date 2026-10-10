@@ -1370,7 +1370,7 @@ class PyBladerfDevice:
         ...
 
     def pybladerf_get_rf_event_callback_errors(self, clear: bool = False) -> list[dict[str, Any]]:
-        '''Return callback exceptions and event-history-loss diagnostics.'''
+        '''Return callback exceptions and incomplete-event-history diagnostics.'''
         ...
 
     def pybladerf_set_gain(self, channel: int, gain: int) -> None:
