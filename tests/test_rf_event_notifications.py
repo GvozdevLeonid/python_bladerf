@@ -1,4 +1,5 @@
 from python_bladerf.pylibbladerf.pybladerf import (
+    _clear_sync_rx_output,
     _make_rx_callback_metadata,
     RF_INVALIDATE_BANDWIDTH,
     RF_INVALIDATE_BOOTLOADER,
@@ -269,6 +270,16 @@ def test_sync_rx_rejects_boolean_count_and_timeout_before_native_call():
         device.pybladerf_sync_rx(samples, True)
     with pytest.raises(ValueError):
         device.pybladerf_sync_rx(samples, 2, timeout_ms=True)
+
+
+def test_sync_rx_error_cleanup_clears_only_requested_iq_in_c_order():
+    samples = np.full((6, 4), 7, dtype=np.int16)
+
+    _clear_sync_rx_output(samples, 3)
+
+    flat = samples.reshape(-1)
+    assert np.all(flat[:6] == 0)
+    assert np.all(flat[6:] == 7)
 
 
 @pytest.mark.parametrize("result", [0, -18])

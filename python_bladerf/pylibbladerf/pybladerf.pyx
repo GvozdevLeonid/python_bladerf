@@ -91,6 +91,14 @@ def _reject_rf_event_poller_close(poller_thread, current_thread) -> None:
         raise RuntimeError(
             'pybladerf_close() cannot run from an RF event callback')
 
+
+def _clear_sync_rx_output(samples, num_samples: int) -> None:
+    """Clear exactly the interleaved IQ range passed to native sync_rx."""
+    # The public validator accepts any C-contiguous shape. Flattening preserves
+    # the pointer's C order and avoids treating complex-sample count as a row
+    # count for multidimensional or oversized caller arrays.
+    samples.reshape(-1)[:2 * num_samples].fill(0)
+
 # `flags` on an `rx_data_withheld` native event is a bitmask. Export the
 # timestamp-continuity reason so Python consumers can distinguish it from an
 # epoch boundary or missing certificate.
@@ -3395,19 +3403,19 @@ cdef class PyBladerfDevice:
             # sync_rx can return an error after copying a valid prefix. The
             # Python API raises below, so never leave an ambiguous partial
             # block in a caller-owned array on that failure path.
-            samples[:2 * num_samples].fill(0)
+            _clear_sync_rx_output(samples, num_samples)
         try:
             events_dispatched = self.pybladerf_dispatch_rf_events()
         except BaseException:
             if result == 0:
-                samples.fill(0)
+                _clear_sync_rx_output(samples, num_samples)
             raise
         if result == 0 and (not events_dispatched or
                             self.pybladerf_rx_delivery_revoked()):
             # A recursive/concurrent event callback has not finished the
             # invalidity batch yet, or its completed batch revoked RX IQ. Do
             # not return the native output buffer as application-valid data.
-            samples[:2 * num_samples].fill(0)
+            _clear_sync_rx_output(samples, num_samples)
             raise_error('pybladerf_sync_rx() RF events pending',
                         cbladerf.BLADERF_ERR_UNEXPECTED)
         raise_error('pybladerf_sync_rx()', result)
