@@ -654,6 +654,38 @@ def _rx_delivery_revoked_after_events(revoked: bool, events: list) -> bool:
     return revoked
 
 
+def _make_rf_event_poller_failure(revoked: bool, exc, callback_errors):
+    """Publish a poll failure and revoke wrapper RX admission immediately."""
+    notification = {
+        'host_monotonic_ns': None,
+        'fpga_timestamp': None,
+        'transaction_id': 0,
+        'epoch_id': 0,
+        'requested_rx_lo_hz': None,
+        'readback_rx_lo_hz': None,
+        'rfic_status': 0,
+        'fpga_state': None,
+        'event_type': None,
+        'event_name': 'rf_event_poller_error',
+        'flags': 0,
+        'error_code': None,
+        'iq_valid': False,
+        'rx_epoch_valid': False,
+        'affected_rx_channels': ['RX1', 'RX2'],
+        'tx_link_valid': False,
+        'tx_valid': False,
+        'tx_rfic_state_valid': False,
+        'tx_frequency_valid': False,
+        'affected_tx_channels': ['TX1', 'TX2'],
+        'history_complete': False,
+        'detail': repr(exc),
+    }
+    callback_errors.append({
+        'error': 'RF event poller failed', 'detail': repr(exc)})
+    revoked = _rx_delivery_revoked_after_events(revoked, [notification])
+    return revoked, notification
+
+
 def _rf_event_registration_cursor(cursor: int, tail_result: dict) -> int:
     """Skip replay only when registration observed a complete native tail.
 
@@ -2547,36 +2579,13 @@ cdef class PyBladerfDevice:
         return errors
 
     def _record_rf_event_poller_error(self, exc) -> None:
-        notification = {
-            'host_monotonic_ns': None,
-            'fpga_timestamp': None,
-            'transaction_id': 0,
-            'epoch_id': 0,
-            'requested_rx_lo_hz': None,
-            'readback_rx_lo_hz': None,
-            'rfic_status': 0,
-            'fpga_state': None,
-            'event_type': None,
-            'event_name': 'rf_event_poller_error',
-            'flags': 0,
-            'error_code': None,
-            'iq_valid': False,
-            'rx_epoch_valid': False,
-            # A poll failure can hide a device-wide epoch invalidation.
-            'affected_rx_channels': ['RX1', 'RX2'],
-            # The same poll can hide a TX underrun or sticky link fault.
-            'tx_link_valid': False,
-            'tx_valid': False,
-            'tx_rfic_state_valid': False,
-            'tx_frequency_valid': False,
-            'affected_tx_channels': ['TX1', 'TX2'],
-            'history_complete': False,
-            'detail': repr(exc),
-        }
-        self.__rf_event_callback_errors.append({
-            'error': 'RF event poller failed', 'detail': repr(exc)})
         with self.__rf_event_dispatch_lock:
             callbacks = tuple(self.__rf_event_callbacks)
+            self.__rx_delivery_revoked, notification = \
+                _make_rf_event_poller_failure(
+                    self.__rx_delivery_revoked, exc,
+                    self.__rf_event_callback_errors)
+            self.__rx_dispatch_rejected_iq = True
         _deliver_rf_event(callbacks, self.__rf_event_callback_errors,
                           notification)
 

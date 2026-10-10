@@ -1,6 +1,7 @@
 from python_bladerf.pylibbladerf.pybladerf import (
     _clear_sync_rx_output,
     _make_rx_callback_metadata,
+    _make_rf_event_poller_failure,
     RF_INVALIDATE_BANDWIDTH,
     RF_INVALIDATE_BOOTLOADER,
     RF_INVALIDATE_FPGA_RX_FAULT,
@@ -608,6 +609,7 @@ def test_event_poller_reports_transient_failure_and_recovers(failure):
     delivered = threading.Event()
     notifications = []
     failures = []
+    revoked = []
 
     class Dispatcher:
         calls = 0
@@ -620,18 +622,10 @@ def test_event_poller_reports_transient_failure_and_recovers(failure):
 
         def _record_rf_event_poller_error(self, exc):
             failures.append(repr(exc))
-            notifications.append({
-                "event_name": "rf_event_poller_error",
-                "iq_valid": False,
-                "rx_epoch_valid": False,
-                "affected_rx_channels": ["RX1", "RX2"],
-                "tx_link_valid": False,
-                "tx_valid": False,
-                "tx_rfic_state_valid": False,
-                "tx_frequency_valid": False,
-                "affected_tx_channels": ["TX1", "TX2"],
-                "history_complete": False,
-            })
+            new_revoked, notification = _make_rf_event_poller_failure(
+                False, exc, [])
+            revoked.append(new_revoked)
+            notifications.append(notification)
 
     dispatcher = Dispatcher()
     stop = threading.Event()
@@ -649,8 +643,20 @@ def test_event_poller_reports_transient_failure_and_recovers(failure):
     assert not poller.is_alive()
     assert dispatcher.calls >= 2
     assert failures == [repr(failure)]
+    assert revoked == [True]
     assert notifications == [{
+        "host_monotonic_ns": None,
+        "fpga_timestamp": None,
+        "transaction_id": 0,
+        "epoch_id": 0,
+        "requested_rx_lo_hz": None,
+        "readback_rx_lo_hz": None,
+        "rfic_status": 0,
+        "fpga_state": None,
+        "event_type": None,
         "event_name": "rf_event_poller_error",
+        "flags": 0,
+        "error_code": None,
         "iq_valid": False,
         "rx_epoch_valid": False,
         "affected_rx_channels": ["RX1", "RX2"],
@@ -660,6 +666,7 @@ def test_event_poller_reports_transient_failure_and_recovers(failure):
         "tx_frequency_valid": False,
         "affected_tx_channels": ["TX1", "TX2"],
         "history_complete": False,
+        "detail": repr(failure),
     }]
 
 
