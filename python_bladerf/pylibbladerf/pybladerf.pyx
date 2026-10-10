@@ -63,7 +63,7 @@ def _rf_event_poll_loop(stop_event, device_ref, interval_s: float) -> None:
             return
         try:
             device.pybladerf_dispatch_rf_events()
-        except Exception as exc:
+        except BaseException as exc:
             if not outage_reported:
                 device._record_rf_event_poller_error(exc)
                 outage_reported = True
@@ -573,7 +573,7 @@ def _deliver_rf_event(callbacks, callback_errors, event) -> None:
     for callback in list(callbacks):
         try:
             callback(event)
-        except Exception as exc:
+        except BaseException as exc:
             callback_errors.append({'event': event, 'error': repr(exc)})
 
 

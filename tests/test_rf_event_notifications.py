@@ -394,6 +394,25 @@ def test_history_loss_notification_reaches_callbacks_and_records_errors():
     assert "consumer failed" in errors[1]["error"]
 
 
+def test_rf_event_dispatch_contains_base_exception_and_continues_batch():
+    received = []
+    errors = []
+
+    def interrupt_callback(_event):
+        raise KeyboardInterrupt("subscriber interrupted")
+
+    event = {"event_name": "rx_data_invalidated", "iq_valid": False}
+    _dispatch_rf_event_batch(
+        [interrupt_callback, received.append], errors,
+        {"events": [event], "history_complete": True, "next_sequence": 1},
+        previous_cursor=0)
+
+    assert received == [event]
+    assert len(errors) == 1
+    assert errors[0]["event"] == event
+    assert "subscriber interrupted" in errors[0]["error"]
+
+
 def test_callback_registration_keeps_stale_cursor_until_loss_is_notified():
     tail = {"next_sequence": 100, "history_complete": False}
     assert _rf_event_registration_cursor(4, tail) == 4
@@ -439,7 +458,11 @@ def test_event_poller_delivers_while_caller_is_blocked():
     assert not poller.is_alive()
 
 
-def test_event_poller_reports_transient_failure_and_recovers():
+@pytest.mark.parametrize("failure", [
+    OSError("temporary native event read failure"),
+    KeyboardInterrupt("poll callback interrupted"),
+])
+def test_event_poller_reports_transient_failure_and_recovers(failure):
     delivered = threading.Event()
     notifications = []
     failures = []
@@ -450,7 +473,7 @@ def test_event_poller_reports_transient_failure_and_recovers():
         def pybladerf_dispatch_rf_events(self):
             self.calls += 1
             if self.calls == 1:
-                raise OSError("temporary native event read failure")
+                raise failure
             delivered.set()
 
         def _record_rf_event_poller_error(self, exc):
@@ -483,7 +506,7 @@ def test_event_poller_reports_transient_failure_and_recovers():
         poller.join(timeout=1)
     assert not poller.is_alive()
     assert dispatcher.calls >= 2
-    assert failures == ["OSError('temporary native event read failure')"]
+    assert failures == [repr(failure)]
     assert notifications == [{
         "event_name": "rf_event_poller_error",
         "iq_valid": False,
