@@ -551,6 +551,33 @@ def test_rf_event_dispatch_contains_base_exception_and_continues_batch():
     assert "subscriber interrupted" in errors[0]["error"]
 
 
+def test_callback_cannot_mutate_validity_event_seen_by_dispatcher_or_observers():
+    observed = []
+    errors = []
+    event = {
+        "event_name": "rx_data_invalidated",
+        "iq_valid": False,
+        "rx_epoch_valid": False,
+        "affected_rx_channels": ["RX1", "RX2"],
+    }
+
+    def mutating_callback(payload):
+        payload["event_name"] = "rx_first_valid_host_data"
+        payload["iq_valid"] = True
+        payload["rx_epoch_valid"] = True
+        payload["affected_rx_channels"].clear()
+
+    _dispatch_rf_event_batch(
+        [mutating_callback, observed.append], errors,
+        {"events": [event], "history_complete": True, "next_sequence": 1},
+        previous_cursor=0)
+
+    assert observed == [event]
+    assert event["event_name"] == "rx_data_invalidated"
+    assert _rx_delivery_revoked_after_events(False, [event]) is True
+    assert errors == []
+
+
 def test_callback_registration_keeps_stale_cursor_until_loss_is_notified():
     tail = {"next_sequence": 100, "history_complete": False}
     assert _rf_event_registration_cursor(4, tail) == 4

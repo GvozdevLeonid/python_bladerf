@@ -31,6 +31,7 @@ from typing import Any, Callable, Self
 from libc.stdlib cimport malloc, free
 from libcpp cimport bool as c_bool
 from enum import IntEnum
+from copy import deepcopy
 from ctypes import c_int
 from . cimport cbladerf
 import numpy as np
@@ -621,7 +622,11 @@ def _correlate_rx_invalidation_channel(events: list) -> list:
 def _deliver_rf_event(callbacks, callback_errors, event) -> None:
     for callback in list(callbacks):
         try:
-            callback(event)
+            # Subscribers are observers, not owners of the dispatch record.
+            # A callback must not be able to rewrite the event that the
+            # wrapper itself evaluates for RX/TX validity or that later
+            # subscribers receive.
+            callback(deepcopy(event))
         except BaseException as exc:
             callback_errors.append({'event': event, 'error': repr(exc)})
 
