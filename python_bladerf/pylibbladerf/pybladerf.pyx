@@ -218,11 +218,20 @@ def _rf_event_validity_fields(event_type: int, flags: int,
     if event_type in (cbladerf.BLADERF_RF_EVT_TX_LINK_VALID,
                       cbladerf.BLADERF_RF_EVT_TX_STATUS_RECOVERED):
         return {'tx_link_valid': True,
+                **({'tx_rfic_state_valid': True, 'tx_valid': True}
+                   if event_type == cbladerf.BLADERF_RF_EVT_TX_STATUS_RECOVERED
+                   else {}),
+                'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields}
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RFIC_STATE_VALID:
+        return {'tx_rfic_state_valid': True,
+                'tx_valid': True,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type in (cbladerf.BLADERF_RF_EVT_TX_UNDERRUN,
                       cbladerf.BLADERF_RF_EVT_TX_COUNTER_RESET):
         return {'tx_link_valid': False,
+                'tx_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields,
                 'tx_loss_event_count': ((<uint64_t>rfic_status) << 32) |
@@ -239,6 +248,7 @@ def _rf_event_validity_fields(event_type: int, flags: int,
             cbladerf.BLADERF_RF_EVT_TX_EPOCH_INVALID,
             cbladerf.BLADERF_RF_EVT_TX_TRANSPORT_ERROR):
         return {'tx_link_valid': False,
+                'tx_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     channel_fields = (
@@ -403,6 +413,10 @@ def _mark_rf_event_validity_untrusted(events: list) -> list:
             event['rx_epoch_valid'] = False
         if event.get('tx_link_valid') is True:
             event['tx_link_valid'] = False
+        if event.get('tx_valid') is True:
+            event['tx_valid'] = False
+        if event.get('tx_rfic_state_valid') is True:
+            event['tx_rfic_state_valid'] = False
     return events
 
 
@@ -432,6 +446,7 @@ def _rf_event_notifications(events, history_complete: bool,
             'iq_valid': False,
             'affected_rx_channels': ['RX1', 'RX2'],
             'tx_link_valid': False,
+            'tx_valid': False,
             'affected_tx_channels': ['TX1', 'TX2'],
             'history_complete': False,
             'after_sequence': int(after_sequence),
@@ -593,6 +608,8 @@ def _rf_event_name(event_type: int) -> str:
         return 'tx_epoch_invalid'
     if event_type == cbladerf.BLADERF_RF_EVT_TX_TRANSPORT_ERROR:
         return 'tx_transport_error'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RFIC_STATE_VALID:
+        return 'tx_rfic_state_valid'
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RFIC_STATE_INVALID:
         return 'tx_rfic_state_invalid'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
@@ -2173,6 +2190,7 @@ cdef class PyBladerfDevice:
             'affected_rx_channels': ['RX1', 'RX2'],
             # The same poll can hide a TX underrun or sticky link fault.
             'tx_link_valid': False,
+            'tx_valid': False,
             'affected_tx_channels': ['TX1', 'TX2'],
             'history_complete': False,
             'detail': repr(exc),
