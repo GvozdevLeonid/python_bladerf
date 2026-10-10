@@ -731,3 +731,12 @@ def test_incomplete_event_history_revokes_tx_rfic_validity():
     assert marked[0]["tx_rfic_state_valid"] is False
     assert marked[0]["tx_valid"] is False
     assert marked[0]["tx_link_valid"] is False
+
+
+def test_event_history_lost_notification_revokes_tx_rfic_certificate():
+    notifications = _rf_event_notifications([], False, 12, 99)
+    assert len(notifications) == 1
+    assert notifications[0]["event_name"] == "rf_event_history_lost"
+    assert notifications[0]["tx_link_valid"] is False
+    assert notifications[0]["tx_valid"] is False
+    assert notifications[0]["tx_rfic_state_valid"] is False
