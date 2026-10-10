@@ -2539,15 +2539,21 @@ cdef class PyBladerfDevice:
         if poller is not None:
             poller.join()
 
-        with self.__rf_event_lifecycle_lock:
-            self.__rf_event_poll_stop = None
-            self.__rf_event_poll_thread = None
-            if self.__bladerf_device is not NULL:
-                if <size_t> self.__bladerf_device in global_callbacks.keys():
-                    global_callbacks.pop(<size_t> self.__bladerf_device)
+        # A sync/API call may be dispatching RF events from a thread other
+        # than the poller. Keep the native handle alive until that dispatch
+        # has left bladerf_rf_events_since(). The poller is already joined,
+        # and __rf_event_closing prevents a new observer from starting.
+        with self.__rf_event_dispatch_lock:
+            with self.__rf_event_lifecycle_lock:
+                self.__rf_event_poll_stop = None
+                self.__rf_event_poll_thread = None
+                if self.__bladerf_device is not NULL:
+                    if <size_t> self.__bladerf_device in global_callbacks.keys():
+                        global_callbacks.pop(<size_t> self.__bladerf_device)
 
-                cbladerf.bladerf_close(self.__bladerf_device)
-                self.__bladerf_device = NULL
+                    cbladerf.bladerf_close(self.__bladerf_device)
+                    self.__bladerf_device = NULL
+                self.__rf_event_callbacks.clear()
 
     def pybladerf_get_devinfo(self) -> pybladerf_devinfo:
         cdef pybladerf_devinfo info = pybladerf_devinfo()
