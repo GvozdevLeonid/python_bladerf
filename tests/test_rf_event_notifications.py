@@ -85,6 +85,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _correlate_rx_invalidation_channel,
     _dispatch_rx_data_withheld,
     _rx_delivery_revoked_after_events,
+    _annotate_stale_rx_events,
     _rf_event_name,
     _rf_event_frequency_fields,
     _rf_event_registration_cursor,
@@ -530,6 +531,46 @@ def test_any_rx_event_that_declares_invalid_iq_keeps_delivery_fenced():
     assert _rx_delivery_revoked_after_events(False, [
         {"event_name": "rx_invalidation_channel", "iq_valid": False},
     ]) is True
+
+
+def test_delayed_prior_epoch_diagnostics_do_not_revoke_current_epoch():
+    current = (41, 12)
+    events = [
+        {"event_name": "rx_data_withheld", "transaction_id": 40,
+         "epoch_id": 11, "iq_valid": False},
+        {"event_name": "rx_stream_overrun", "transaction_id": 41,
+         "epoch_id": 12, "iq_valid": False},
+    ]
+
+    current = _annotate_stale_rx_events(events, current)
+
+    assert events[0]["stale_epoch"] is True
+    assert "stale_epoch" not in events[1]
+    assert current == (41, 12)
+    assert _rx_delivery_revoked_after_events(False, [events[0]]) is False
+    assert _rx_delivery_revoked_after_events(False, [events[1]]) is True
+
+
+def test_epoch_wrap_uses_transaction_id_to_classify_delayed_event():
+    events = [{"event_name": "rx_data_invalidated", "transaction_id": 7,
+               "epoch_id": 3, "iq_valid": False}]
+
+    current = _annotate_stale_rx_events(events, (263, 3))
+
+    assert events[0]["stale_epoch"] is True
+    assert current == (263, 3)
+
+
+def test_incomplete_event_history_is_never_hidden_as_stale():
+    events = [{"event_name": "rx_data_invalidated", "transaction_id": 7,
+               "epoch_id": 3, "iq_valid": False,
+               "validity_untrusted": True, "history_complete": False}]
+
+    current = _annotate_stale_rx_events(events, (263, 3))
+
+    assert "stale_epoch" not in events[0]
+    assert current is None
+    assert _rx_delivery_revoked_after_events(False, events) is True
 
 
 def test_rf_event_dispatch_contains_base_exception_and_continues_batch():

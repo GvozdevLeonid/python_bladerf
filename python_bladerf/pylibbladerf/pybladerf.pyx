@@ -659,6 +659,8 @@ _RX_IQ_REVOKING_EVENTS = {
 def _rx_delivery_revoked_after_events(revoked: bool, events: list) -> bool:
     """Apply ordered event evidence to the Python RX delivery fence."""
     for event in events:
+        if event.get('stale_epoch'):
+            continue
         name = str(event.get('event_name', ''))
         if (name in _RX_IQ_REVOKING_EVENTS or
                 event.get('event_type_unknown') or
@@ -673,6 +675,57 @@ def _rx_delivery_revoked_after_events(revoked: bool, events: list) -> bool:
             else:
                 revoked = True
     return revoked
+
+
+_RX_EPOCH_SCOPED_EVENTS = _RX_IQ_REVOKING_EVENTS | {
+    'rx_epoch_valid', 'rx_first_valid_host_data', 'rx_data_resumed',
+    'rx_adc_clipping', 'rx_invalidation_channel',
+}
+
+
+def _annotate_stale_rx_events(events: list, active_epoch):
+    """Keep delayed diagnostics from an older RX transaction out of the
+    current epoch's admission state while still delivering them to observers.
+
+    The active key is (transaction_id, epoch_id). Transaction identity
+    disambiguates the FPGA's 8-bit epoch counter after wrap; the epoch alone
+    remains useful for legacy invalidation events with transaction_id zero.
+    """
+    for event in events:
+        name = str(event.get('event_name', ''))
+        if (event.get('validity_untrusted') or
+                event.get('history_complete') is False):
+            active_epoch = None
+            continue
+        event_tx = int(event.get('transaction_id', 0) or 0)
+        event_epoch = int(event.get('epoch_id', 0) or 0)
+        stale = False
+
+        if (name in _RX_EPOCH_SCOPED_EVENTS and active_epoch is not None):
+            active_tx, active_id = active_epoch
+            if (event_tx != 0 and active_tx != 0 and
+                    event_tx != active_tx):
+                stale = True
+            elif event_epoch != 0 and active_id != 0 and \
+                    event_epoch != active_id:
+                stale = True
+        if stale:
+            event['stale_epoch'] = True
+            continue
+
+        if name == 'config_accepted':
+            active_epoch = None
+        elif name in ('rx_epoch_valid', 'rx_first_valid_host_data',
+                      'rx_data_resumed') and event_epoch != 0:
+            active_epoch = (event_tx, event_epoch)
+        elif name in ('rf_event_history_incomplete',
+                      'rf_event_poller_error', 'error'):
+            active_epoch = None
+        elif event.get('event_type_unknown'):
+            active_epoch = None
+        elif name == 'rx_capture_closed':
+            active_epoch = None
+    return active_epoch
 
 
 def _make_rf_event_poller_failure(revoked: bool, exc, callback_errors):
@@ -2389,6 +2442,7 @@ cdef class PyBladerfDevice:
         self.__rf_event_dispatching = False
         self.__rx_data_withheld = False
         self.__rx_delivery_revoked = False
+        self.__rx_delivery_epoch = None
         self.__rx_dispatch_rejected_iq = False
         self.__rx_event_dispatch_deferred = False
         self.__rf_event_dispatch_lock = threading.RLock()
@@ -2614,6 +2668,7 @@ cdef class PyBladerfDevice:
     def _record_rf_event_poller_error(self, exc) -> None:
         with self.__rf_event_dispatch_lock:
             callbacks = tuple(self.__rf_event_callbacks)
+            self.__rx_delivery_epoch = None
             self.__rx_delivery_revoked, notification = \
                 _make_rf_event_poller_failure(
                     self.__rx_delivery_revoked, exc,
@@ -2707,6 +2762,8 @@ cdef class PyBladerfDevice:
             previous_cursor = self.__rf_event_cursor
             result = self.pybladerf_rf_events_since()
             self.__rf_event_cursor = result['next_sequence']
+            self.__rx_delivery_epoch = _annotate_stale_rx_events(
+                result['events'], self.__rx_delivery_epoch)
             if any(event['event_name'] == 'rx_data_withheld'
                    for event in result['events']):
                 # The native event is richer and durable; do not also synthesize
