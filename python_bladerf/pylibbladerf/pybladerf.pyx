@@ -862,6 +862,9 @@ class PYBLADERF_ERR_WOULD_BLOCK(PYBLADERF_ERR):
 class PYBLADERF_ERR_NOT_INIT(PYBLADERF_ERR):
     '''Device insufficiently initialized for operation'''
 
+class PYBLADERF_ERR_ABORTED(PYBLADERF_ERR):
+    '''Operation aborted because the device is closing'''
+
 cdef dict PYBLADERF_ERROR_MAP = {
     -1: PYBLADERF_ERR_UNEXPECTED,
     -2: PYBLADERF_ERR_RANGE,
@@ -882,6 +885,7 @@ cdef dict PYBLADERF_ERROR_MAP = {
     -17: PYBLADERF_ERR_PERMISSION,
     -18: PYBLADERF_ERR_WOULD_BLOCK,
     -19: PYBLADERF_ERR_NOT_INIT,
+    cbladerf.BLADERF_ERR_ABORTED: PYBLADERF_ERR_ABORTED,
 }
 
 def raise_error(message: str, err: int) -> None:

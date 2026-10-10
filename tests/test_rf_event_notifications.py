@@ -86,6 +86,8 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _rf_invalidation_reason,
     _dispatch_rf_events_then_raise,
     PYBLADERF_ERR_WOULD_BLOCK,
+    PYBLADERF_ERR_ABORTED,
+    raise_error,
     pybladerf_version,
 )
 import gc
@@ -109,6 +111,12 @@ def test_version_description_keeps_owned_python_bytes_alive():
 
     version.describe = None
     assert version.describe == ""
+
+
+def test_transition_close_status_maps_to_explicit_python_exception():
+    with pytest.raises(PYBLADERF_ERR_ABORTED) as exc_info:
+        raise_error("bladerf_rx_transition_wait()", -21)
+    assert exc_info.value.code == -21
 
 
 def test_register_and_correction_inputs_reject_narrowing_before_native_call():

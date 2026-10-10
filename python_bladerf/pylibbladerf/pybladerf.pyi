@@ -234,6 +234,9 @@ class PYBLADERF_ERR_WOULD_BLOCK(PYBLADERF_ERR):
 class PYBLADERF_ERR_NOT_INIT(PYBLADERF_ERR):
     '''Device insufficiently initialized for operation'''
 
+class PYBLADERF_ERR_ABORTED(PYBLADERF_ERR):
+    '''Operation aborted because the device is closing'''
+
 # ---- ENUM ---- #
 class pybladerf_backend(IntEnum):
     '''Backend by which the host communicates with the device'''
