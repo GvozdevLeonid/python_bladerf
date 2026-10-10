@@ -618,6 +618,32 @@ def _dispatch_rf_event_batch(callbacks, callback_errors, result,
     return notifications
 
 
+_RX_IQ_REVOKING_EVENTS = {
+    'config_accepted', 'rx_data_invalidated', 'rx_epoch_invalid', 'error',
+    'rx_stream_overrun', 'rx_data_withheld', 'rx_format_unsupported',
+    'rx_layout_unsupported', 'rx_epoch_abort_failed', 'rx_capture_closed',
+    'rf_event_history_incomplete', 'rf_event_history_lost',
+    'rf_event_poller_error',
+}
+
+
+def _rx_delivery_revoked_after_events(revoked: bool, events: list) -> bool:
+    """Apply ordered event evidence to the Python RX delivery fence."""
+    for event in events:
+        name = str(event.get('event_name', ''))
+        if (name in _RX_IQ_REVOKING_EVENTS or
+                event.get('event_type_unknown') or
+                event.get('validity_untrusted')):
+            revoked = True
+        elif name in ('rx_first_valid_host_data', 'rx_data_resumed'):
+            if (event.get('iq_valid') is True and
+                    event.get('history_complete', True)):
+                revoked = False
+            else:
+                revoked = True
+    return revoked
+
+
 def _rf_event_registration_cursor(cursor: int, tail_result: dict) -> int:
     """Skip replay only when registration observed a complete native tail.
 
@@ -1973,6 +1999,9 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
                 device.pybladerf_defer_rx_data_delivery()
                 return PYBLADERF_STREAM_REUSE_BUFFER
             device.pybladerf_dispatch_deferred_rx_data_withheld()
+            if device.pybladerf_rx_delivery_revoked():
+                device.pybladerf_dispatch_rx_data_withheld()
+                return PYBLADERF_STREAM_REUSE_BUFFER
             if num_samples == 0:
                 device.pybladerf_dispatch_rx_data_withheld()
                 return PYBLADERF_STREAM_REUSE_BUFFER
@@ -2040,6 +2069,9 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
                 device.pybladerf_defer_rx_data_delivery()
                 return PYBLADERF_STREAM_REUSE_BUFFER
             device.pybladerf_dispatch_deferred_rx_data_withheld()
+            if device.pybladerf_rx_delivery_revoked():
+                device.pybladerf_dispatch_rx_data_withheld()
+                return PYBLADERF_STREAM_REUSE_BUFFER
             if num_samples == 0:
                 device.pybladerf_dispatch_rx_data_withheld()
                 return PYBLADERF_STREAM_REUSE_BUFFER
@@ -2293,6 +2325,8 @@ cdef class PyBladerfDevice:
         self.__rf_event_cursor = 0
         self.__rf_event_dispatching = False
         self.__rx_data_withheld = False
+        self.__rx_delivery_revoked = False
+        self.__rx_dispatch_rejected_iq = False
         self.__rx_event_dispatch_deferred = False
         self.__rf_event_dispatch_lock = threading.RLock()
         self.__rf_event_lifecycle_lock = threading.RLock()
@@ -2470,6 +2504,12 @@ cdef class PyBladerfDevice:
                 raise RuntimeError('cannot register callback on a closed device')
             with self.__rf_event_dispatch_lock:
                 # Start at the current tail so registration never replays old events.
+                if not self.__rf_event_callbacks:
+                    # Native libbladeRF remains the admission authority while
+                    # there is no Python observer. Start a new observer fence
+                    # here; an incomplete retained tail below will immediately
+                    # revoke it again.
+                    self.__rx_delivery_revoked = False
                 tail = self.pybladerf_rf_events_since(self.__rf_event_cursor)
                 self.__rf_event_cursor = _rf_event_registration_cursor(
                     self.__rf_event_cursor, tail)
@@ -2582,12 +2622,14 @@ cdef class PyBladerfDevice:
                 'incomplete_reason': (incomplete_reason if not complete
                                       else None)}
 
-    def pybladerf_dispatch_rf_events(self) -> bool:
+    def pybladerf_dispatch_rf_events(self,
+                                     capture_close: bool = False) -> bool:
         # Do not consume the library's event history merely because an API
         # call completed. Without a subscriber, callers must still be able to
         # retrieve those events later with pybladerf_rf_events_since(); the
         # bounded C ring is the unconditional notification channel.
         if not self.__rf_event_callbacks:
+            self.__rx_dispatch_rejected_iq = False
             return True
         # The RLock permits callbacks to use wrapper methods that may drain
         # events. Suppress that recursive drain so a newly appended event
@@ -2601,6 +2643,7 @@ cdef class PyBladerfDevice:
         if not self.__rf_event_dispatch_lock.acquire(False):
             return False
         self.__rf_event_dispatching = True
+        callback_errors_before = len(self.__rf_event_callback_errors)
         try:
             previous_cursor = self.__rf_event_cursor
             result = self.pybladerf_rf_events_since()
@@ -2610,13 +2653,34 @@ cdef class PyBladerfDevice:
                 # The native event is richer and durable; do not also synthesize
                 # the generic event-only callback notice for the same withheld run.
                 self.__rx_data_withheld = True
-            _dispatch_rf_event_batch(self.__rf_event_callbacks,
-                                     self.__rf_event_callback_errors, result,
-                                     previous_cursor)
+            notifications = _dispatch_rf_event_batch(
+                self.__rf_event_callbacks,
+                self.__rf_event_callback_errors, result, previous_cursor)
+            current_delivery_revoked = _rx_delivery_revoked_after_events(
+                self.__rx_delivery_revoked,
+                ([event for event in notifications
+                  if event.get('event_name') != 'rx_capture_closed']
+                 if capture_close else notifications))
+            self.__rx_delivery_revoked = _rx_delivery_revoked_after_events(
+                self.__rx_delivery_revoked, notifications)
+            if len(self.__rf_event_callback_errors) != callback_errors_before:
+                # A subscriber may be the layer that enforces RX validity.
+                # If it missed any part of this batch, keep IQ fenced until a
+                # later, complete host-data event re-establishes delivery.
+                self.__rx_delivery_revoked = True
+                current_delivery_revoked = True
+            self.__rx_dispatch_rejected_iq = current_delivery_revoked
         finally:
             self.__rf_event_dispatching = False
             self.__rf_event_dispatch_lock.release()
-        return True
+        return len(self.__rf_event_callback_errors) == callback_errors_before
+
+    def pybladerf_rx_delivery_revoked(self) -> bool:
+        return bool(self.__rf_event_callbacks and
+                    self.__rx_delivery_revoked)
+
+    def pybladerf_rx_dispatch_rejected_iq(self) -> bool:
+        return bool(self.__rx_dispatch_rejected_iq)
 
     def pybladerf_defer_rx_data_delivery(self) -> None:
         self.__rx_event_dispatch_deferred = True
@@ -2762,7 +2826,8 @@ cdef class PyBladerfDevice:
             # code that catches the exception and reuses the array.
             samples[:2 * num_samples].fill(0)
         try:
-            events_dispatched = self.pybladerf_dispatch_rf_events()
+            events_dispatched = self.pybladerf_dispatch_rf_events(
+                capture_close=True)
         except BaseException:
             if rx_result == 0:
                 samples.fill(0)
@@ -2773,7 +2838,8 @@ cdef class PyBladerfDevice:
                 f'close also failed ({close_result})', rx_result)
         if close_result < 0:
             raise_error('pybladerf_sync_rx_capture_close() close', close_result)
-        if rx_result == 0 and not events_dispatched:
+        if rx_result == 0 and (not events_dispatched or
+                               self.__rx_dispatch_rejected_iq):
             samples.fill(0)
             raise_error(
                 'pybladerf_sync_rx_capture_close() RF events pending',
@@ -3334,10 +3400,12 @@ cdef class PyBladerfDevice:
             if result == 0:
                 samples.fill(0)
             raise
-        if result == 0 and not events_dispatched:
+        if result == 0 and (not events_dispatched or
+                            self.pybladerf_rx_delivery_revoked()):
             # A recursive/concurrent event callback has not finished the
-            # invalidity batch yet. Do not return the native output buffer as IQ.
-            samples.fill(0)
+            # invalidity batch yet, or its completed batch revoked RX IQ. Do
+            # not return the native output buffer as application-valid data.
+            samples[:2 * num_samples].fill(0)
             raise_error('pybladerf_sync_rx() RF events pending',
                         cbladerf.BLADERF_ERR_UNEXPECTED)
         raise_error('pybladerf_sync_rx()', result)

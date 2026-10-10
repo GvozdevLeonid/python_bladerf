@@ -80,6 +80,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _mark_rf_event_validity_untrusted,
     _correlate_rx_invalidation_channel,
     _dispatch_rx_data_withheld,
+    _rx_delivery_revoked_after_events,
     _rf_event_name,
     _rf_event_frequency_fields,
     _rf_event_registration_cursor,
@@ -482,6 +483,29 @@ def test_history_incomplete_notification_reaches_callbacks_and_records_errors():
                          "incomplete_reason": "history_overrun"}
     assert errors[1]["event"] == event
     assert "consumer failed" in errors[1]["error"]
+
+
+def test_rx_event_batch_fences_iq_until_valid_host_data_resumes():
+    assert _rx_delivery_revoked_after_events(False, [
+        {"event_name": "rx_data_invalidated", "iq_valid": False},
+        {"event_name": "rx_epoch_valid", "rx_epoch_valid": True,
+         "iq_valid": False},
+    ]) is True
+    assert _rx_delivery_revoked_after_events(True, [
+        {"event_name": "rx_first_valid_host_data", "iq_valid": True,
+         "history_complete": True},
+    ]) is False
+    assert _rx_delivery_revoked_after_events(False, [
+        {"event_name": "rx_data_resumed", "iq_valid": True},
+        {"event_name": "rx_stream_overrun", "iq_valid": False},
+    ]) is True
+
+
+def test_untrusted_retained_host_data_cannot_reopen_rx_delivery():
+    assert _rx_delivery_revoked_after_events(True, [
+        {"event_name": "rx_first_valid_host_data", "iq_valid": False,
+         "history_complete": False, "validity_untrusted": True},
+    ]) is True
 
 
 def test_rf_event_dispatch_contains_base_exception_and_continues_batch():

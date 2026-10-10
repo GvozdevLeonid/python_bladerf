@@ -113,6 +113,8 @@ cdef class PyBladerfDevice:
     cdef uint64_t __rf_event_cursor
     cdef bint __rf_event_dispatching
     cdef bint __rx_data_withheld
+    cdef bint __rx_delivery_revoked
+    cdef bint __rx_dispatch_rejected_iq
     cdef object __rf_event_dispatch_lock
     cdef object __rf_event_lifecycle_lock
     cdef bint __rf_event_closing
