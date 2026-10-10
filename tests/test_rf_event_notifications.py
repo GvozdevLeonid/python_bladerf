@@ -168,7 +168,8 @@ def test_channel_apis_reject_invalid_ids_before_native_calls():
         lambda channel: device.pybladerf_get_rf_port(channel),
         lambda channel: device.pybladerf_get_rfic_rssi(channel),
     )
-    for channel in (-1, 4, 255, 0x100000000, 1.5, '1'):
+    for channel in (-1, 4, 255, 0x100000000, 1.5, '1', False, True,
+                    np.bool_(False), np.bool_(True)):
         for call in calls:
             with pytest.raises(ValueError):
                 call(channel)

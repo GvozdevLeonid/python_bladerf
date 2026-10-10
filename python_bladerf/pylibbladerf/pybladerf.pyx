@@ -750,7 +750,8 @@ def _validate_rx_channel(channel: int, name: str = 'channel') -> int:
     return channel
 
 def _validate_channel(channel: int, name: str = 'channel') -> int:
-    if not isinstance(channel, (int, np.integer)) or channel < 0 or channel > 3:
+    if isinstance(channel, (bool, np.bool_)) or not isinstance(
+            channel, (int, np.integer)) or channel < 0 or channel > 3:
         raise ValueError(f'{name} must be a bladeRF channel ID (0..3)')
     return int(channel)
 
