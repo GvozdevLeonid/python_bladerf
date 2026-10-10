@@ -23,9 +23,10 @@ set PYTHON_BLADERF_LIB_PATH=path_to_libbladerf.dll dir
 For a release wheel, set `PYTHON_BLADERF_RELEASE_BUILD=1` and provide explicit
 `PYTHON_BLADERF_CFLAGS` and `PYTHON_BLADERF_LDFLAGS` for the matching
 libbladeRF installation. The release mode fails if either is missing and does
-not add the local-checkout RUNPATH used by developer builds. Keep the linker
-flags free of `-Wl,-rpath,...`; the installed libbladeRF must be discoverable
-through the target system's normal dynamic-loader paths.
+not add the local-checkout RUNPATH used by developer builds. It also rejects
+runtime-path flags in both explicit and ambient linker options; the installed
+libbladeRF must be discoverable through the target system's normal
+dynamic-loader paths.
 
 In a multi-repository checkout, run the RF-event tests through
 `tests/run_local_rf_event_tests.sh`. It force-rebuilds the Cython extensions

@@ -24,6 +24,20 @@ PXD_DEPENDS = [
     'python_bladerf/pylibbladerf/cbladerf.pxd',
 ]
 
+
+def _runtime_path_flags(flags: str) -> list[str]:
+    """Return linker arguments that embed a runtime library search path."""
+    runtime_path_flags = []
+    for flag in shlex_split(flags):
+        options = flag[4:].split(',') if flag.startswith('-Wl,') else [flag]
+        for option in options:
+            if (option in {'-rpath', '-R', '--rpath'} or
+                    option.startswith(('-rpath=', '--rpath=')) or
+                    (option.startswith('-R') and len(option) > 2)):
+                runtime_path_flags.append(flag)
+                break
+    return runtime_path_flags
+
 PLATFORM = sys.platform
 
 if getenv('LIBLINK'):
@@ -155,6 +169,17 @@ if PLATFORM != 'android':
 
 else:
     libbladerf_h_paths = [environ.get('PYTHON_BLADERF_LIBBLADERF_H_PATH', '')]
+
+if (PLATFORM != 'android' and
+        getenv('PYTHON_BLADERF_RELEASE_BUILD') == '1'):
+    runtime_path_flags = _runtime_path_flags(
+        f'{ldflags} {new_ldflags}')
+    if runtime_path_flags:
+        raise RuntimeError(
+            'PYTHON_BLADERF_RELEASE_BUILD=1 forbids runtime library search '
+            'paths; remove these linker flags: '
+            + ', '.join(runtime_path_flags)
+        )
 
 LIBBLADERF_HEADER_DEPENDS = [
     path.join(include_dir, header_name)
