@@ -91,7 +91,9 @@ RX_INVALID_FIELDS = {
 @pytest.mark.parametrize("result", [0, -18])
 @pytest.mark.parametrize("operation", [
     "pybladerf_trigger_arm()",
+    "pybladerf_trigger_fire()",
     "pybladerf_schedule_retune()",
+    "pybladerf_cancel_scheduled_retunes()",
 ])
 def test_rf_configuration_dispatches_invalidation_before_result(result, operation):
     calls = []

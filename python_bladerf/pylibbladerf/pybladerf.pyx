@@ -2894,7 +2894,7 @@ cdef class PyBladerfDevice:
 
     def pybladerf_trigger_fire(self, trigger: pybladerf_trigger) -> None:
         result = cbladerf.bladerf_trigger_fire(self.__bladerf_device, trigger.get_ptr())
-        raise_error('pybladerf_trigger_fire()', result)
+        _dispatch_rf_events_then_raise(self, 'pybladerf_trigger_fire()', result)
 
     def pybladerf_trigger_state(self, trigger: pybladerf_trigger) -> tuple[bool, bool, bool]:
         cdef c_bool is_armed, has_fired, fire_requested
@@ -2940,7 +2940,8 @@ cdef class PyBladerfDevice:
 
     def pybladerf_cancel_scheduled_retunes(self, channel: int) -> None:
         result = cbladerf.bladerf_cancel_scheduled_retunes(self.__bladerf_device, channel)
-        raise_error('pybladerf_cancel_scheduled_retunes()', result)
+        _dispatch_rf_events_then_raise(
+            self, 'pybladerf_cancel_scheduled_retunes()', result)
 
     def pybladerf_get_quick_tune(self, channel: int) -> pybladerf_quick_tune:
         cdef pybladerf_quick_tune quick_tune = pybladerf_quick_tune()
