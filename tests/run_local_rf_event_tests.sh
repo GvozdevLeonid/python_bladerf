@@ -50,11 +50,26 @@ if [[ -z "$resolved_library" || "$(readlink -f "$resolved_library")" != "$expect
 fi
 
 bladerf_commit="$(git -C "$bladerf_root" rev-parse --short HEAD)"
+version_cmake="$bladerf_root/host/libraries/libbladeRF/CMakeLists.txt"
+version_major="$(sed -n \
+    's/^set(VERSION_INFO_MAJOR[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+    "$version_cmake" | head -n 1)"
+version_minor="$(sed -n \
+    's/^set(VERSION_INFO_MINOR[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+    "$version_cmake" | head -n 1)"
+version_patch="$(sed -n \
+    's/^set(VERSION_INFO_PATCH[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+    "$version_cmake" | head -n 1)"
+if [[ -z "$version_major" || -z "$version_minor" || -z "$version_patch" ]]; then
+    echo "unable to read libbladeRF version from $version_cmake" >&2
+    exit 5
+fi
 dirty_suffix=""
 if ! git -C "$bladerf_root" diff-index --quiet HEAD --; then
     dirty_suffix="-dirty"
 fi
-expected_version="2.6.1-git-$bladerf_commit$dirty_suffix"
+expected_version="$version_major.$version_minor.$version_patch"
+expected_version+="-git-$bladerf_commit$dirty_suffix"
 runtime_version="$($python_bin -c 'from python_bladerf.pylibbladerf.pybladerf import pybladerf_library_version; print(pybladerf_library_version().describe)')"
 if [[ "$runtime_version" != "$expected_version" ]]; then
     echo "loaded libbladeRF build does not match the sibling source revision" >&2
