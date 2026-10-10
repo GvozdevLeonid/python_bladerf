@@ -22,6 +22,10 @@ libbladerf_link_args = []
 PXD_DEPENDS = [
     'python_bladerf/pylibbladerf/pybladerf.pxd',
     'python_bladerf/pylibbladerf/cbladerf.pxd',
+    # cbladerf.pxd imports this vendored header through `cdef extern from`;
+    # changing its C struct layout must force every dependent extension to
+    # recompile, just like changing either pxd declaration.
+    'python_bladerf/pylibbladerf/bladerf_stream.h',
 ]
 
 

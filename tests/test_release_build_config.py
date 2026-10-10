@@ -1,3 +1,4 @@
+import ast
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +8,55 @@ import pytest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_extensions_track_vendored_stream_layout_header():
+    setup_path = REPO_ROOT / 'setup.py'
+    tree = ast.parse(setup_path.read_text(encoding='utf-8'))
+    pxd_depends = next(
+        ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == 'PXD_DEPENDS'
+                for target in node.targets)
+    )
+
+    stream_header = 'python_bladerf/pylibbladerf/bladerf_stream.h'
+    assert stream_header in pxd_depends
+    assert (REPO_ROOT / stream_header).is_file()
+
+    extension_depends = next(
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and
+                target.id == 'EXTENSION_DEPENDS'
+                for target in node.targets)
+    )
+    assert any(
+        isinstance(item, ast.Starred) and
+        isinstance(item.value, ast.Name) and
+        item.value.id == 'PXD_DEPENDS'
+        for item in extension_depends.elts
+    )
+
+    setup_call = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == 'setup'
+    )
+    ext_modules = next(
+        keyword.value for keyword in setup_call.keywords
+        if keyword.arg == 'ext_modules'
+    )
+    assert all(
+        any(keyword.arg == 'depends' and isinstance(keyword.value, ast.Name)
+            and keyword.value.id == 'EXTENSION_DEPENDS'
+            for keyword in extension.keywords)
+        for extension in ext_modules.elts
+        if isinstance(extension, ast.Call)
+    )
 
 
 @pytest.mark.parametrize(
