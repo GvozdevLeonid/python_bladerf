@@ -502,7 +502,10 @@ def pybladerf_sweep(frequencies: list[int] | None = None, sample_rate: int = 61_
                 transition = device.pybladerf_rx_transition_wait(
                     transaction_id, transition_timeout_ms)
                 validate_transition_layout(transition, False)
-                device.pybladerf_sync_rx(buffer, rx_sample_count, meta, 0)
+                # EPOCH_VALID is a hardware boundary, not proof that host IQ
+                # arrived. Fail the sweep if the following META read stalls.
+                device.pybladerf_sync_rx(
+                    buffer, rx_sample_count, meta, transition_timeout_ms)
             validate_epoch_block(
                 meta, transition, rx_sample_count,
                 pybladerf.PYBLADERF_META_STATUS_OVERRUN)

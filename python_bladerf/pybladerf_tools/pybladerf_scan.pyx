@@ -244,7 +244,11 @@ def pybladerf_scan(frequencies: list[int], samples_per_scan: int, queue: object,
             timestamp = time.time()
             meta = pybladerf.pybladerf_metadata(
                 flags=pybladerf.PYBLADERF_META_FLAG_RX_NOW)
-            device.pybladerf_sync_rx(buffer, samples_per_scan, meta, 0)
+            # RX_EPOCH_VALID confirms the FPGA boundary, not host delivery.
+            # Bound the subsequent read so a silent/stalled data path fails
+            # visibly instead of waiting forever for the first META buffer.
+            device.pybladerf_sync_rx(
+                buffer, samples_per_scan, meta, timeout_ms)
             validate_epoch_block(
                 meta, transition, sample_count,
                 pybladerf.PYBLADERF_META_STATUS_OVERRUN)
