@@ -49,8 +49,24 @@ if [[ -z "$resolved_library" || "$(readlink -f "$resolved_library")" != "$expect
     exit 4
 fi
 
+bladerf_commit="$(git -C "$bladerf_root" rev-parse --short HEAD)"
+dirty_suffix=""
+if ! git -C "$bladerf_root" diff-index --quiet HEAD --; then
+    dirty_suffix="-dirty"
+fi
+expected_version="2.6.1-git-$bladerf_commit$dirty_suffix"
+runtime_version="$($python_bin -c 'from python_bladerf.pylibbladerf.pybladerf import pybladerf_library_version; print(pybladerf_library_version().describe)')"
+if [[ "$runtime_version" != "$expected_version" ]]; then
+    echo "loaded libbladeRF build does not match the sibling source revision" >&2
+    echo "loaded:   $runtime_version" >&2
+    echo "expected: $expected_version" >&2
+    echo "reconfigure and rebuild the sibling libbladeRF before running tests" >&2
+    exit 5
+fi
+
 echo "Python extension: $extension_path"
 echo "libbladeRF: $expected_library"
+echo "libbladeRF build: $runtime_version"
 "$python_bin" -m pytest -q \
     tests/test_rf_event_notifications.py \
     tests/test_sweep_helpers.py
