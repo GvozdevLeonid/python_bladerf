@@ -66,6 +66,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     RF_WITHHELD_USB_TRANSFER_ERROR,
     PyBladerfDevice,
     pybladerf_correction,
+    pybladerf_trigger_signal,
     pybladerf_metadata,
     pybladerf_quick_tune,
     pybladerf_rf_switch_config,
@@ -149,6 +150,28 @@ def test_sync_rx_capture_close_rejects_tx_and_invalid_channel_before_native():
         with pytest.raises(ValueError):
             device.pybladerf_sync_rx_capture_close(
                 channel, samples, 1, metadata, 100)
+
+
+def test_channel_apis_reject_invalid_ids_before_native_calls():
+    device = PyBladerfDevice()
+    calls = (
+        lambda channel: device.pybladerf_cancel_scheduled_retunes(channel),
+        lambda channel: device.pybladerf_get_quick_tune(channel),
+        lambda channel: device.pybladerf_get_gain(channel),
+        lambda channel: device.pybladerf_set_frequency(channel, 1_835_000_000),
+        lambda channel: device.pybladerf_set_correction(
+            channel, pybladerf_correction.PYBLADERF_CORR_DCOFF_I, 0),
+        lambda channel: device.pybladerf_get_correction(
+            channel, pybladerf_correction.PYBLADERF_CORR_DCOFF_I),
+        lambda channel: device.pybladerf_read_trigger(
+            channel, pybladerf_trigger_signal.PYBLADERF_TRIGGER_J71_4),
+        lambda channel: device.pybladerf_get_rf_port(channel),
+        lambda channel: device.pybladerf_get_rfic_rssi(channel),
+    )
+    for channel in (-1, 4, 255, 0x100000000, 1.5, '1'):
+        for call in calls:
+            with pytest.raises(ValueError):
+                call(channel)
 
 
 def test_tx_profile_and_metadata_fields_reject_integer_wraparound():
