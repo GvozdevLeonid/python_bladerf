@@ -283,7 +283,6 @@ def _rf_event_validity_fields(event_type: int, flags: int,
             cbladerf.BLADERF_RF_EVT_TX_LINK_FAULT,
             cbladerf.BLADERF_RF_EVT_TX_TRANSPORT_ERROR):
         return {'tx_link_valid': False,
-                'tx_rfic_state_valid': False,
                 'tx_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
