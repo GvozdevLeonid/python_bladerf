@@ -50,6 +50,12 @@ def _is_integer_value(value) -> bool:
             isinstance(value, (int, np.integer)))
 
 
+def _reject_boolean_enum(value, name: str):
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f'{name} must be an enum value, not bool')
+    return value
+
+
 def _validate_integer_range(value, minimum: int, maximum: int,
                             name: str) -> int:
     if not _is_integer_value(value) or \
@@ -2382,6 +2388,7 @@ cdef class PyBladerfDevice:
         return cbladerf.bladerf_get_board_name(self.__bladerf_device).decode('utf-8')
 
     def pybladerf_get_channel_count(self, direction: pybladerf_direction) -> int:
+        direction = _reject_boolean_enum(direction, 'direction')
         return cbladerf.bladerf_get_channel_count(self.__bladerf_device, direction)
 
     def pybladerf_set_gain(self, channel: int, gain: int) -> None:
@@ -2842,6 +2849,7 @@ cdef class PyBladerfDevice:
 
     def pybladerf_set_gain_mode(self, channel: int, mode: pybladerf_gain_mode) -> None:
         channel = _validate_channel(channel)
+        mode = _reject_boolean_enum(mode, 'mode')
         result = cbladerf.bladerf_set_gain_mode(self.__bladerf_device, channel, mode)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_gain_mode()', result)
@@ -2999,9 +3007,11 @@ cdef class PyBladerfDevice:
         return [pybladerf_loopback(modes_ptr[i].mode) for i in range(result)]
 
     def pybladerf_is_loopback_mode_supported(self, mode: pybladerf_loopback) -> bool:
+        mode = _reject_boolean_enum(mode, 'mode')
         return cbladerf.bladerf_is_loopback_mode_supported(self.__bladerf_device, mode)
 
     def pybladerf_set_loopback(self, lb: pybladerf_loopback) -> None:
+        lb = _reject_boolean_enum(lb, 'loopback')
         result = cbladerf.bladerf_set_loopback(self.__bladerf_device, lb)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_loopback()', result)
@@ -3015,6 +3025,7 @@ cdef class PyBladerfDevice:
     def pybladerf_trigger_init(self, channel: int, trigger_signal: pybladerf_trigger_signal) -> pybladerf_trigger:
         cdef pybladerf_trigger trigger = pybladerf_trigger()
         channel = _validate_channel(channel)
+        trigger_signal = _reject_boolean_enum(trigger_signal, 'trigger_signal')
         result = cbladerf.bladerf_trigger_init(self.__bladerf_device, channel, trigger_signal, trigger.get_ptr())
         raise_error('pybladerf_trigger_init()', result)
         return trigger
@@ -3035,6 +3046,7 @@ cdef class PyBladerfDevice:
         return (is_armed, has_fired, fire_requested)
 
     def pybladerf_set_rx_mux(self, mux: pybladerf_rx_mux) -> None:
+        mux = _reject_boolean_enum(mux, 'mux')
         result = cbladerf.bladerf_set_rx_mux(self.__bladerf_device, mux)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rx_mux()', result)
@@ -3085,6 +3097,7 @@ cdef class PyBladerfDevice:
 
     def pybladerf_set_correction(self, channel: int, correction: pybladerf_correction, value: int) -> None:
         channel = _validate_channel(channel)
+        correction = _reject_boolean_enum(correction, 'correction')
         if correction in (pybladerf_correction.PYBLADERF_CORR_DCOFF_I,
                           pybladerf_correction.PYBLADERF_CORR_DCOFF_Q):
             if not _is_integer_value(value) or \
@@ -3104,6 +3117,7 @@ cdef class PyBladerfDevice:
     def pybladerf_get_correction(self, channel: int, correction: pybladerf_correction) -> int:
         cdef int16_t value
         channel = _validate_channel(channel)
+        correction = _reject_boolean_enum(correction, 'correction')
         result = cbladerf.bladerf_get_correction(self.__bladerf_device, channel, correction, &value)
         raise_error('pybladerf_get_correction()', result)
         return value
@@ -3167,6 +3181,7 @@ cdef class PyBladerfDevice:
 
     def pybladerf_get_timestamp(self, direction: pybladerf_direction) -> int:
         cdef uint64_t timestamp
+        direction = _reject_boolean_enum(direction, 'direction')
         result = cbladerf.bladerf_get_timestamp(self.__bladerf_device, direction, &timestamp)
         raise_error('pybladerf_get_timestamp()', result)
         return timestamp
@@ -3185,11 +3200,14 @@ cdef class PyBladerfDevice:
         boundary is meaningless. Monotonic within one enabled session.
         '''
         cdef uint64_t count
+        direction = _reject_boolean_enum(direction, 'direction')
         result = cbladerf.bladerf_get_loss_event_count(self.__bladerf_device, direction, &count)
         raise_error('pybladerf_get_loss_event_count()', result)
         return count
 
     def pybladerf_sync_config(self, layout: pybladerf_channel_layout, data_format: pybladerf_format, num_buffers: int, buffer_size: int, num_transfers: int, stream_timeout: int) -> None:
+        layout = _reject_boolean_enum(layout, 'layout')
+        data_format = _reject_boolean_enum(data_format, 'data_format')
         num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
         # Native sync_config treats zero as "choose a valid default buffer".
         buffer_size = self.__validate_uint32(buffer_size, 'buffer_size')
@@ -3391,6 +3409,8 @@ cdef class PyBladerfDevice:
     def __validate_interleave_buffer(self, layout, data_format,
                                      buffer_size, samples,
                                      caller: str) -> None:
+        layout = _reject_boolean_enum(layout, 'layout')
+        data_format = _reject_boolean_enum(data_format, 'data_format')
         buffer_size = self.__validate_uint32(
             buffer_size, 'buffer_size', True)
         if not isinstance(samples, np.ndarray) or \
@@ -3465,6 +3485,7 @@ cdef class PyBladerfDevice:
         cdef void **buffers
         cdef int result = -1
 
+        data_format = _reject_boolean_enum(data_format, 'data_format')
         num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
         samples_per_buffer = self.__validate_uint32(
             samples_per_buffer, 'samples_per_buffer', True)
@@ -3502,6 +3523,7 @@ cdef class PyBladerfDevice:
         cdef void **buffers
         cdef int result = -1
 
+        data_format = _reject_boolean_enum(data_format, 'data_format')
         num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
         samples_per_buffer = self.__validate_uint32(
             samples_per_buffer, 'samples_per_buffer', True)
@@ -3535,9 +3557,11 @@ cdef class PyBladerfDevice:
 
     def pybladerf_start_stream(self, stream: pybladerf_stream, layout: pybladerf_channel_layout) -> None:
         cdef cbladerf.bladerf_stream *c_stream = stream.get_ptr()
-        cdef cbladerf.bladerf_channel_layout c_layout = layout
+        cdef cbladerf.bladerf_channel_layout c_layout
         cdef int result
 
+        layout = _reject_boolean_enum(layout, 'layout')
+        c_layout = layout
         with nogil:
             result = cbladerf.bladerf_start_stream(c_stream, c_layout)
         self.pybladerf_dispatch_rf_events()
@@ -3587,12 +3611,14 @@ cdef class PyBladerfDevice:
         Py_DECREF(stream)
 
     def pybladerf_set_stream_timeout(self, direction: pybladerf_direction, timeout: int) -> None:
+        direction = _reject_boolean_enum(direction, 'direction')
         timeout = self.__validate_uint32(timeout, 'timeout')
         result = cbladerf.bladerf_set_stream_timeout(self.__bladerf_device, direction, <unsigned int> timeout)
         raise_error('pybladerf_set_stream_timeout()', result)
 
     def pybladerf_get_stream_timeout(self, direction: pybladerf_direction) -> int:
         cdef unsigned int timeout
+        direction = _reject_boolean_enum(direction, 'direction')
         result = cbladerf.bladerf_get_stream_timeout(self.__bladerf_device, direction, &timeout)
         raise_error('pybladerf_get_stream_timeout()', result)
         return timeout
@@ -3636,6 +3662,7 @@ cdef class PyBladerfDevice:
         return bytes(buf)
 
     def pybladerf_set_vctcxo_tamer_mode(self, mode: pybladerf_vctcxo_tamer_mode) -> None:
+        mode = _reject_boolean_enum(mode, 'mode')
         result = cbladerf.bladerf_set_vctcxo_tamer_mode(self.__bladerf_device, mode)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_vctcxo_tamer_mode()', result)
@@ -3665,6 +3692,7 @@ cdef class PyBladerfDevice:
         return value
 
     def pybladerf_set_tuning_mode(self, mode: pybladerf_tuning_mode) -> None:
+        mode = _reject_boolean_enum(mode, 'mode')
         result = cbladerf.bladerf_set_tuning_mode(self.__bladerf_device, mode)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_tuning_mode()', result)
@@ -3678,6 +3706,7 @@ cdef class PyBladerfDevice:
     def pybladerf_read_trigger(self, channel: int, trigger_signal: pybladerf_trigger_signal) -> int:
         cdef uint8_t value
         channel = _validate_channel(channel)
+        trigger_signal = _reject_boolean_enum(trigger_signal, 'trigger_signal')
         result = cbladerf.bladerf_read_trigger(self.__bladerf_device, channel, trigger_signal, &value)
         raise_error('pybladerf_read_trigger()', result)
         return value
@@ -3741,6 +3770,7 @@ cdef class PyBladerfDevice:
         return names
 
     def pybladerf_enable_feature(self, feature: pybladerf_feature, enable: bool) -> None:
+        feature = _reject_boolean_enum(feature, 'feature')
         result = cbladerf.bladerf_enable_feature(self.__bladerf_device, feature, enable)
         # Feature changes invalidate the shared RX data certificate in
         # libbladeRF. Deliver that event at the API boundary, including when
@@ -3915,6 +3945,7 @@ cdef class PyBladerfDevice:
         return pybladerf_clock_select(sel)
 
     def pybladerf_set_clock_select(self, sel: pybladerf_clock_select) -> None:
+        sel = _reject_boolean_enum(sel, 'sel')
         result = cbladerf.bladerf_set_clock_select(self.__bladerf_device, sel)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_clock_select()', result)
@@ -3932,6 +3963,7 @@ cdef class PyBladerfDevice:
     def pybladerf_get_pmic_register(self, reg: pybladerf_pmic_register) -> int | float:
         cdef uint16_t i_val
         cdef float f_val
+        reg = _reject_boolean_enum(reg, 'reg')
         if reg in (pybladerf_pmic_register.PYBLADERF_PMIC_CONFIGURATION, pybladerf_pmic_register.PYBLADERF_PMIC_CALIBRATION):
             result = cbladerf.bladerf_get_pmic_register(self.__bladerf_device, reg, <void*> &i_val)
             raise_error('pybladerf_get_pmic_register()', result)
@@ -4079,6 +4111,7 @@ def pybladerf_set_usb_reset_on_open(enabled: bool) -> None:
     cbladerf.bladerf_set_usb_reset_on_open(enabled)
 
 def pybladerf_log_set_verbosity(level: pybladerf_log_level) -> None:
+    level = _reject_boolean_enum(level, 'level')
     cbladerf.bladerf_log_set_verbosity(level)
 
 def pybladerf_library_version() -> pybladerf_version:

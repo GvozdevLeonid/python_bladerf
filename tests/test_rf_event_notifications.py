@@ -65,7 +65,9 @@ from python_bladerf.pylibbladerf.pybladerf import (
     RF_WITHHELD_USB_TIMEOUT,
     RF_WITHHELD_USB_TRANSFER_ERROR,
     PyBladerfDevice,
+    pybladerf_channel_layout,
     pybladerf_correction,
+    pybladerf_format,
     pybladerf_trigger_signal,
     pybladerf_metadata,
     pybladerf_quick_tune,
@@ -73,6 +75,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     pybladerf_trigger,
     _rf_event_poll_loop,
     _dispatch_rf_event_batch,
+    pybladerf_log_set_verbosity,
     _mark_rf_event_validity_untrusted,
     _correlate_rx_invalidation_channel,
     _dispatch_rx_data_withheld,
@@ -188,6 +191,32 @@ def test_channel_apis_reject_invalid_ids_before_native_calls():
         for call in calls:
             with pytest.raises(ValueError):
                 call(channel)
+
+
+def test_enum_arguments_reject_boolean_coercion_before_native_calls():
+    device = PyBladerfDevice()
+    with pytest.raises(ValueError):
+        pybladerf_log_set_verbosity(True)
+    with pytest.raises(ValueError):
+        device.pybladerf_get_channel_count(True)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_gain_mode(0, True)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_loopback(True)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_rx_mux(True)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_correction(0, True, 0)
+    with pytest.raises(ValueError):
+        device.pybladerf_sync_config(
+            True, pybladerf_format.PYBLADERF_FORMAT_SC16_Q11,
+            1, 1024, 1, 100)
+    with pytest.raises(ValueError):
+        device.pybladerf_sync_config(
+            pybladerf_channel_layout.PYBLADERF_RX_X1,
+            True, 1, 1024, 1, 100)
+    with pytest.raises(ValueError):
+        device.pybladerf_set_stream_timeout(True, 100)
 
 
 def test_tx_profile_and_metadata_fields_reject_integer_wraparound():
