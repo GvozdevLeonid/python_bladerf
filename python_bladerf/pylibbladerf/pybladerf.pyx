@@ -691,9 +691,10 @@ def _annotate_stale_rx_events(events: list, active_epoch,
     """Keep delayed diagnostics from an older RX transaction out of the
     current epoch's admission state while still delivering them to observers.
 
-    The active key is (transaction_id, epoch_id). Transaction identity
-    disambiguates the FPGA's 8-bit epoch counter after wrap; the epoch alone
-    remains useful for legacy invalidation events with transaction_id zero.
+    The active identity is (transaction_id, epoch_id, first_valid_timestamp).
+    Transaction identity disambiguates the FPGA's 8-bit epoch counter after
+    wrap. The timestamp also fences packets tagged with the current epoch ID
+    that still precede its FPGA validity boundary.
     """
     if not history_complete:
         return None
@@ -709,11 +710,19 @@ def _annotate_stale_rx_events(events: list, active_epoch,
         stale = False
 
         if (name in _RX_EPOCH_SCOPED_EVENTS and active_epoch is not None):
-            active_tx, active_id = active_epoch
+            active_tx, active_id = active_epoch[:2]
+            active_timestamp = (active_epoch[2]
+                                if len(active_epoch) > 2 else None)
             if (event_tx != 0 and active_tx != 0 and
                     event_tx != active_tx):
                 stale = True
             elif event_epoch != active_id:
+                stale = True
+            elif (active_timestamp is not None and
+                  event.get('fpga_timestamp_valid') and
+                  ((int(event.get('fpga_timestamp', 0)) -
+                    int(active_timestamp)) & ((1 << 64) - 1)) >=
+                      (1 << 63)):
                 stale = True
         if stale:
             event['stale_epoch'] = True
@@ -721,9 +730,22 @@ def _annotate_stale_rx_events(events: list, active_epoch,
 
         if name == 'config_accepted':
             active_epoch = None
-        elif name in ('rx_epoch_valid', 'rx_first_valid_host_data',
-                      'rx_data_resumed'):
-            active_epoch = (event_tx, event_epoch)
+        elif name == 'rx_epoch_valid':
+            active_epoch = (
+                event_tx, event_epoch,
+                int(event['fpga_timestamp'])
+                if event.get('fpga_timestamp_valid') else None)
+        elif name in ('rx_first_valid_host_data', 'rx_data_resumed'):
+            prior_timestamp = None
+            if (active_epoch is not None and
+                    active_epoch[:2] == (event_tx, event_epoch) and
+                    len(active_epoch) > 2):
+                prior_timestamp = active_epoch[2]
+            active_epoch = (
+                event_tx, event_epoch,
+                prior_timestamp if prior_timestamp is not None else
+                (int(event['fpga_timestamp'])
+                 if event.get('fpga_timestamp_valid') else None))
         elif name in ('rf_event_history_incomplete',
                       'rf_event_poller_error', 'error'):
             active_epoch = None

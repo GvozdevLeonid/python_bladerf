@@ -576,7 +576,7 @@ def test_new_epoch_zero_replaces_old_identity_and_rejects_late_old_data():
     assert "stale_epoch" not in events[0]
     assert "stale_epoch" not in events[1]
     assert events[2]["stale_epoch"] is True
-    assert current == (264, 0)
+    assert current == (264, 0, None)
     assert _rx_delivery_revoked_after_events(False, [events[2]]) is False
 
 
@@ -588,6 +588,38 @@ def test_epoch_zero_is_compared_as_a_real_epoch_id():
 
     assert events[0]["stale_epoch"] is True
     assert current == (263, 0)
+
+
+def test_current_epoch_packets_before_fpga_boundary_are_stale():
+    events = [
+        {"event_name": "rx_epoch_valid", "transaction_id": 13,
+         "epoch_id": 0, "fpga_timestamp": 100,
+         "fpga_timestamp_valid": True},
+        {"event_name": "rx_data_withheld", "transaction_id": 13,
+         "epoch_id": 0, "fpga_timestamp": 99,
+         "fpga_timestamp_valid": True, "iq_valid": False},
+    ]
+
+    current = _annotate_stale_rx_events(events, None)
+
+    assert events[1]["stale_epoch"] is True
+    assert current == (13, 0, 100)
+
+
+def test_fpga_timestamp_boundary_comparison_handles_wrap():
+    events = [
+        {"event_name": "rx_epoch_valid", "transaction_id": 14,
+         "epoch_id": 7, "fpga_timestamp": (1 << 64) - 4,
+         "fpga_timestamp_valid": True},
+        {"event_name": "rx_data_withheld", "transaction_id": 14,
+         "epoch_id": 7, "fpga_timestamp": 2,
+         "fpga_timestamp_valid": True, "iq_valid": False},
+    ]
+
+    current = _annotate_stale_rx_events(events, None)
+
+    assert "stale_epoch" not in events[1]
+    assert current == (14, 7, (1 << 64) - 4)
 
 
 def test_incomplete_event_history_is_never_hidden_as_stale():
