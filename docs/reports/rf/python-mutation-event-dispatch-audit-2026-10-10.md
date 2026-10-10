@@ -5,3 +5,5 @@ The wrapper's trigger-arm and scheduled-retune methods synchronously drained nat
 Both methods now use `_dispatch_rf_events_then_raise()`. The event-notification regression matrix includes trigger-fire and scheduled-retune cancellation for both successful and `WOULD_BLOCK` results, verifying dispatch precedes return/error. Source-only review; no wrapper build or tests run because the full source audit gate is still active.
 
 The Cython mutation-call sweep then found the same delivery gap on both asynchronous TX buffer-submission methods: native admission/transport failures can leave durable TX validity events before the wrapper raises. Both submit variants now drain events before exposing their result, and the same regression matrix covers them.
+
+Async stream teardown now also drains the device event history after the native stream has been deinitialized and its wrapper pointer cleared. A terminal backend fault may have completed the stream before the caller tears it down; this ensures the fault notification is delivered on that teardown boundary even if no later device operation occurs.

@@ -3414,6 +3414,7 @@ cdef class PyBladerfDevice:
         # wrapper. Release it only after native deinit has joined callbacks.
         free(async_data)
         stream.get_double_ptr()[0] = NULL
+        self.pybladerf_dispatch_rf_events()
         Py_DECREF(stream)
 
     def pybladerf_set_stream_timeout(self, direction: pybladerf_direction, timeout: int) -> None:
