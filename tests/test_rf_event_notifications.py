@@ -615,6 +615,13 @@ def test_unsupported_format_has_public_event_name():
     assert _rf_event_name(25) == "rx_bbpll_locked"
 
 
+def test_rx_scheduled_retune_failure_is_explicit_diagnostic():
+    assert _rf_event_name(48) == "rx_retune_failed"
+    assert _rf_event_validity_fields(48, 7) == {
+        "rx_retune_failure_count": 7,
+    }
+
+
 def test_invalidation_channel_context_is_a_distinct_invalid_event():
     assert _rf_event_name(27) == "rx_invalidation_channel"
     assert _rf_event_validity_fields(

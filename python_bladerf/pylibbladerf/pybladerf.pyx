@@ -271,6 +271,8 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 'tx_retune_failure_count': int(flags),
                 **tx_epoch_fields}
+    if event_type == cbladerf.BLADERF_RF_EVT_RX_RETUNE_FAILED:
+        return {'rx_retune_failure_count': int(flags)}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING:
         return {'tx_valid': False,
                 'tx_rfic_state_valid': False,
@@ -733,6 +735,8 @@ def _rf_event_name(event_type: int) -> str:
         return 'tx_frequency_invalid'
     if event_type == cbladerf.BLADERF_RF_EVT_TX_CONFIGURATION_INVALID:
         return 'tx_configuration_invalid'
+    if event_type == cbladerf.BLADERF_RF_EVT_RX_RETUNE_FAILED:
+        return 'rx_retune_failed'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         return 'rx_data_withheld'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED:
