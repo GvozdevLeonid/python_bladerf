@@ -192,6 +192,8 @@ RF_EVENT_F_RX_X2_LAYOUT = cbladerf.BLADERF_RF_EVENT_F_RX_X2_LAYOUT
 RF_EVENT_F_TRANSITION_RX2 = cbladerf.BLADERF_RF_EVENT_F_TRANSITION_RX2
 RF_EVENT_F_TRANSITION_CHANNEL_VALID = (
     cbladerf.BLADERF_RF_EVENT_F_TRANSITION_CHANNEL_VALID)
+RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN = (
+    cbladerf.BLADERF_RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN)
 RF_INVALIDATE_TUNING_MODE = cbladerf.BLADERF_RF_INVALIDATE_TUNING_MODE
 RF_INVALIDATE_DEVICE_RESET = cbladerf.BLADERF_RF_INVALIDATE_DEVICE_RESET
 RF_INVALIDATE_FPGA_RELOAD = cbladerf.BLADERF_RF_INVALIDATE_FPGA_RELOAD
@@ -282,6 +284,10 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         if flags & cbladerf.BLADERF_RF_EVENT_F_FPGA_TIMESTAMP_VALID
         else {}
     )
+    provenance_fields = (
+        {'source_provenance': 'unknown', 'provenance_unknown': True}
+        if flags & cbladerf.BLADERF_RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN
+        else {})
     invalid_rx_fields = {
         'iq_valid': False,
         'affected_rx_channels': ['RX1', 'RX2'],
@@ -467,6 +473,7 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         )
         details = [name for bit, name in detail_flags if flags & bit]
         result = {**timestamp_fields, **channel_fields, **invalid_rx_fields,
+                  **provenance_fields,
                   'overrun_source': sources[0] if len(sources) == 1 else sources}
         if details:
             result['overrun_detail'] = (
@@ -490,7 +497,6 @@ def _rf_event_validity_fields(event_type: int, flags: int,
             cbladerf.BLADERF_RF_EVT_NIOS_RETUNE_RESPONSE,
             cbladerf.BLADERF_RF_EVT_RX_DATAPATH_ARMED,
             cbladerf.BLADERF_RF_EVT_CONTROL_PLANE_CONFIRMED,
-            cbladerf.BLADERF_RF_EVT_RX_STREAM_OVERRUN,
             cbladerf.BLADERF_RF_EVT_RX_FORMAT_UNSUPPORTED,
             cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED,
             cbladerf.BLADERF_RF_EVT_RX_BBPLL_LOCKED,
@@ -526,10 +532,12 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         RF_WITHHELD_RX_CHANNEL_SELECTION: 'rx_channel_selection',
     }
     reason = flags & ~(RF_EVENT_F_FPGA_TIMESTAMP_VALID |
+                       cbladerf.BLADERF_RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN |
                        cbladerf.BLADERF_RF_EVENT_F_RX_X2_LAYOUT |
                        cbladerf.BLADERF_RF_EVENT_F_TRANSITION_RX2 |
                        cbladerf.BLADERF_RF_EVENT_F_TRANSITION_CHANNEL_VALID)
     return {**timestamp_fields, **channel_fields, **invalid_rx_fields,
+            **provenance_fields,
             'withheld_reason': reasons.get(reason, 'unknown')}
 
 
@@ -726,6 +734,10 @@ def _annotate_stale_rx_events(events: list, active_epoch,
         if (event.get('validity_untrusted') or
                 event.get('history_complete') is False):
             active_epoch = None
+            continue
+        if event.get('provenance_unknown'):
+            # Preserve the unconditional fail-closed notification without
+            # inventing an RX epoch association for an incomplete transfer.
             continue
         event_tx = int(event.get('transaction_id', 0) or 0)
         event_epoch = int(event.get('epoch_id', 0) or 0)

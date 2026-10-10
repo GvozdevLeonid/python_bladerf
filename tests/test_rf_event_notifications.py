@@ -57,6 +57,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     RF_EVENT_F_RX_X2_LAYOUT,
     RF_EVENT_F_TRANSITION_RX2,
     RF_EVENT_F_TRANSITION_CHANNEL_VALID,
+    RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN,
     PYBLADERF_META_STATUS_OVERRUN,
     RF_WITHHELD_DEVICE_LOST,
     RF_WITHHELD_SHORT_TRANSFER,
@@ -573,6 +574,19 @@ def test_delayed_prior_epoch_diagnostics_do_not_revoke_current_epoch():
     assert _rx_delivery_revoked_after_events(False, [events[1]]) is True
 
 
+def test_unknown_source_provenance_remains_unconditional_but_unscoped():
+    event = {
+        "event_name": "rx_stream_overrun", "transaction_id": 0,
+        "epoch_id": 0, "flags": RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN,
+        "provenance_unknown": True, "iq_valid": False,
+    }
+    active = _annotate_stale_rx_events([event], (41, 12))
+
+    assert "stale_epoch" not in event
+    assert active == (41, 12)
+    assert _rx_delivery_revoked_after_events(False, [event]) is True
+
+
 def test_epoch_wrap_uses_transaction_id_to_classify_delayed_event():
     events = [{"event_name": "rx_data_invalidated", "transaction_id": 7,
                "epoch_id": 3, "iq_valid": False}]
@@ -896,6 +910,19 @@ def test_rx_scheduled_retune_failure_is_explicit_diagnostic():
     assert _rf_event_validity_fields(49, 0) == {
         "rx_retune_status_available": False,
     }
+
+
+def test_async_transport_overrun_exposes_unknown_source_provenance():
+    fields = _rf_event_validity_fields(
+        20, RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN)
+    assert fields["source_provenance"] == "unknown"
+    assert fields["provenance_unknown"] is True
+    assert fields["iq_valid"] is False
+    withheld = _rf_event_validity_fields(
+        22, RF_WITHHELD_USB_OVERFLOW |
+        RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN)
+    assert withheld["withheld_reason"] == "usb_overflow"
+    assert withheld["provenance_unknown"] is True
 
 
 def test_invalidation_channel_context_is_a_distinct_invalid_event():
