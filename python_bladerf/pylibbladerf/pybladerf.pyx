@@ -472,6 +472,16 @@ def _dispatch_rf_event_batch(callbacks, callback_errors, result,
     return notifications
 
 
+def _rf_event_registration_cursor(cursor: int, tail_result: dict) -> int:
+    """Skip replay only when registration observed a complete native tail.
+
+    If the bounded ring already lost events, keep the stale cursor so the
+    first poll emits the required fail-closed history-loss notification.
+    """
+    return (tail_result['next_sequence'] if tail_result['history_complete']
+            else cursor)
+
+
 def _rx_data_withheld_notification() -> dict:
     """Describe an async RX callback where libbladeRF withheld all IQ."""
     return {
@@ -2096,7 +2106,8 @@ cdef class PyBladerfDevice:
         with self.__rf_event_dispatch_lock:
             # Start at the current tail so registration never replays old events.
             tail = self.pybladerf_rf_events_since(self.__rf_event_cursor)
-            self.__rf_event_cursor = tail['next_sequence']
+            self.__rf_event_cursor = _rf_event_registration_cursor(
+                self.__rf_event_cursor, tail)
             self.__rf_event_callbacks.append(callback)
             if self.__rf_event_poll_thread is None:
                 stop_event = threading.Event()

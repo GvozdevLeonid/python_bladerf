@@ -71,6 +71,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _correlate_rx_invalidation_channel,
     _dispatch_rx_data_withheld,
     _rf_event_name,
+    _rf_event_registration_cursor,
     _rf_event_validity_fields,
     _rf_invalidation_reason,
     _dispatch_rf_events_then_raise,
@@ -272,6 +273,13 @@ def test_history_loss_notification_reaches_callbacks_and_records_errors():
                          "history_complete": False}
     assert errors[1]["event"] == event
     assert "consumer failed" in errors[1]["error"]
+
+
+def test_callback_registration_keeps_stale_cursor_until_loss_is_notified():
+    tail = {"next_sequence": 100, "history_complete": False}
+    assert _rf_event_registration_cursor(4, tail) == 4
+    assert _rf_event_registration_cursor(
+        4, {"next_sequence": 100, "history_complete": True}) == 100
 
 
 def test_dispatch_without_subscribers_does_not_consume_native_history():
