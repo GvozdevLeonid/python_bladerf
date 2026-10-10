@@ -380,8 +380,8 @@ def _rf_event_validity_fields(event_type: int, flags: int,
     return {**timestamp_fields, **channel_fields, **invalid_rx_fields,
             'withheld_reason': reasons.get(reason, 'unknown')}
 
-def _mark_events_untrusted_after_history_loss(events: list) -> list:
-    """A retained positive event cannot restore current validity after a gap.
+def _mark_rf_event_validity_untrusted(events: list) -> list:
+    """A retained positive event cannot restore validity without full context.
 
     The ring reports only retained records, not their per-record sequence
     numbers. Any one of them may precede an overwritten invalidation, so a
@@ -406,7 +406,7 @@ def _rf_event_notifications(events, history_complete: bool,
     a side-channel error list alone is too easy for consumers to miss."""
     notifications = []
     if not history_complete:
-        _mark_events_untrusted_after_history_loss(events)
+        _mark_rf_event_validity_untrusted(events)
         notifications.append({
             'host_monotonic_ns': None,
             'fpga_timestamp': None,
@@ -2207,7 +2207,7 @@ cdef class PyBladerfDevice:
                                             event.epoch_id),
             })
         if not complete:
-            _mark_events_untrusted_after_history_loss(items)
+            _mark_rf_event_validity_untrusted(items)
         _correlate_rx_invalidation_channel(items)
         return {'events': items, 'next_sequence': next_sequence,
                 'history_complete': bool(complete)}
@@ -2448,6 +2448,10 @@ cdef class PyBladerfDevice:
                                             event.rfic_status,
                                             event.epoch_id),
             })
+        if not history_complete:
+            # A pending or overwritten transaction may retain a positive
+            # event without its invalidating predecessor or terminal result.
+            _mark_rf_event_validity_untrusted(event_list)
         _correlate_rx_invalidation_channel(event_list)
         return {'events': event_list,
                 'history_complete': bool(history_complete)}

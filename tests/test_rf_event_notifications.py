@@ -67,7 +67,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     PyBladerfDevice,
     _rf_event_poll_loop,
     _dispatch_rf_event_batch,
-    _mark_events_untrusted_after_history_loss,
+    _mark_rf_event_validity_untrusted,
     _correlate_rx_invalidation_channel,
     _dispatch_rx_data_withheld,
     _rf_event_name,
@@ -244,7 +244,7 @@ def test_history_loss_taints_events_returned_from_native_history_query():
         {"event_name": "tx_status_recovered", "tx_link_valid": True},
     ]
 
-    assert _mark_events_untrusted_after_history_loss(retained) is retained
+    assert _mark_rf_event_validity_untrusted(retained) is retained
     assert retained == [
         {"event_name": "rx_first_valid_host_data", "iq_valid": False,
          "rx_epoch_valid": False, "history_complete": False,
