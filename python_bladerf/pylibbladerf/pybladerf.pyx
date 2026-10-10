@@ -3749,7 +3749,7 @@ cdef class PyBladerfDevice:
 
     # ---- python callbacks setters ---- #
     def set_rx_callback(self, rx_callback_function: Callable[[Self, pybladerf_stream, np.ndarray[Any, Any], int], int]) -> None:
-        """Install an async RX consumer; callback exceptions fail the stream with an unexpected error."""
+        """Install an async RX consumer; callback exceptions fail with BLADERF_ERR_CALLBACK."""
         global global_callbacks
 
         if self.__bladerf_device is not NULL:
@@ -3776,7 +3776,9 @@ cdef class PyBladerfDevice:
         The callback may lower ``valid_num_samples`` to send a valid prefix;
         the remaining samples in that fixed-size transfer are transmitted as
         zeros. Return 1 to submit no data, or another nonzero value to stop.
-        Exceptions fail the stream with an unexpected error.
+        Exceptions and invalid ``valid_num_samples`` values fail the stream
+        with ``BLADERF_ERR_CALLBACK``. Return 1 to submit no data and be called
+        again; another nonzero return requests a clean stop.
         """
         global global_callbacks
 

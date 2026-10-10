@@ -2090,6 +2090,8 @@ class PyBladerfDevice:
         Should copy/process the contents of the buffer's valid part.
 
         The callback should return 0 if it wants to be called again, and any other value otherwise.
+
+        Callback exceptions terminate the stream with BLADERF_ERR_CALLBACK.
         '''
         ...
 
@@ -2109,10 +2111,11 @@ class PyBladerfDevice:
         Accept a 5 args that contains the device, pystream, buffer, the number of complex samples and the valid complex samples in the buffer data.
         device: PyBladerfDevice, pystream: pybladerf_stream, buffer: numpy.array(dtype=numpy.int8 | numpy.int16), num_samples: int, valid_num_samples: int
 
-        The callback should return 0 or 1 if it should be called again, and any other value otherwise.
-        You should change the value of the valid_num_samples variable to the number of modified samples in the buffer.
-
-        return 1 if you will call pybladerf_submit_stream_buffer() or pybladerf_submit_stream_buffer_nb()
+        Return 0 to submit the buffer, 1 to submit no data and be called again,
+        or another nonzero value to request a clean stop. Set valid_num_samples
+        to the number of valid samples in the buffer; the remainder is sent as
+        zeros. Callback exceptions and invalid lengths terminate with
+        BLADERF_ERR_CALLBACK.
         '''
         ...
 
