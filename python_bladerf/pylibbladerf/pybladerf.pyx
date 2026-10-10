@@ -1971,6 +1971,9 @@ cdef void *__tx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
         np_buffer = np.zeros(num_samples * 2, dtype=np.int16)
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
         valid_num_samples = c_int(num_samples)
+        # No producer means no TX payload. Never branch on an uninitialized
+        # C local or submit the zero-filled scratch buffer by accident.
+        result = 1  # PYBLADERF_STREAM_NO_DATA
 
         if global_callbacks[<size_t> dev]['__tx_callback'] is not None:
             result = global_callbacks[<size_t> dev]['__tx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples, valid_num_samples)
@@ -2012,6 +2015,9 @@ cdef void *__tx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
         np_buffer = np.zeros(buffer_size, dtype=np.int8)
         np_buffer_ptr = <uint8_t*> <uintptr_t> np_buffer.ctypes.data
         valid_num_samples = c_int(num_samples)
+        # Match SC16: an absent producer must not expose an uninitialized
+        # callback result as a valid transmit buffer.
+        result = 1  # PYBLADERF_STREAM_NO_DATA
 
         if global_callbacks[<size_t> dev]['__tx_callback'] is not None:
             result = global_callbacks[<size_t> dev]['__tx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples, valid_num_samples)
