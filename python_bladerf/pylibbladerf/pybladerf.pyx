@@ -230,7 +230,8 @@ def _rf_event_validity_fields(event_type: int, flags: int,
     if event_type in (
             cbladerf.BLADERF_RF_EVT_TX_LINK_FAULT,
             cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE,
-            cbladerf.BLADERF_RF_EVT_TX_STREAM_STOPPED):
+            cbladerf.BLADERF_RF_EVT_TX_STREAM_STOPPED,
+            cbladerf.BLADERF_RF_EVT_TX_EPOCH_INVALID):
         return {'tx_link_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
@@ -582,6 +583,8 @@ def _rf_event_name(event_type: int) -> str:
         return 'tx_counter_reset'
     if event_type == cbladerf.BLADERF_RF_EVT_TX_STATUS_RECOVERED:
         return 'tx_status_recovered'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_EPOCH_INVALID:
+        return 'tx_epoch_invalid'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         return 'rx_data_withheld'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED:
