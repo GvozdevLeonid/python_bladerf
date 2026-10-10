@@ -2653,10 +2653,15 @@ cdef class PyBladerfDevice:
         """
         if not callable(callback):
             raise TypeError('callback must be callable')
-        with self.__rf_event_lifecycle_lock:
-            if self.__rf_event_closing:
-                raise RuntimeError('cannot register callback on a closed device')
-            with self.__rf_event_dispatch_lock:
+        # Use the same dispatch→lifecycle lock order as close(). A callback
+        # may register another observer reentrantly while dispatch owns its
+        # RLock; lifecycle→dispatch here could deadlock against that callback
+        # if another thread had already entered registration.
+        with self.__rf_event_dispatch_lock:
+            with self.__rf_event_lifecycle_lock:
+                if self.__rf_event_closing:
+                    raise RuntimeError(
+                        'cannot register callback on a closed device')
                 # Start at the current tail so registration never replays old events.
                 if not self.__rf_event_callbacks:
                     # Native libbladeRF remains the admission authority while
