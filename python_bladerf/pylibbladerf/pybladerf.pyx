@@ -203,7 +203,8 @@ def _rf_invalidation_reason(event_type: int, flags: int):
 
 
 def _rf_event_validity_fields(event_type: int, flags: int,
-                              rfic_status: int = 0) -> dict:
+                              rfic_status: int = 0,
+                              epoch_id: int = 0) -> dict:
     timestamp_fields = (
         {'fpga_timestamp_valid': True}
         if flags & cbladerf.BLADERF_RF_EVENT_F_FPGA_TIMESTAMP_VALID
@@ -213,14 +214,17 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         'iq_valid': False,
         'affected_rx_channels': ['RX1', 'RX2'],
     }
+    tx_epoch_fields = {'tx_epoch_id': int(epoch_id)}
     if event_type in (cbladerf.BLADERF_RF_EVT_TX_LINK_VALID,
                       cbladerf.BLADERF_RF_EVT_TX_STATUS_RECOVERED):
         return {'tx_link_valid': True,
-                'affected_tx_channels': ['TX1', 'TX2']}
+                'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields}
     if event_type in (cbladerf.BLADERF_RF_EVT_TX_UNDERRUN,
                       cbladerf.BLADERF_RF_EVT_TX_COUNTER_RESET):
         return {'tx_link_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields,
                 'tx_loss_event_count': ((<uint64_t>rfic_status) << 32) |
                                        <uint32_t>flags}
     if event_type in (
@@ -228,7 +232,8 @@ def _rf_event_validity_fields(event_type: int, flags: int,
             cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE,
             cbladerf.BLADERF_RF_EVT_TX_STREAM_STOPPED):
         return {'tx_link_valid': False,
-                'affected_tx_channels': ['TX1', 'TX2']}
+                'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields}
     channel_fields = (
         {'transition_channel': 'RX2'
          if flags & cbladerf.BLADERF_RF_EVENT_F_TRANSITION_RX2 else 'RX1'}
@@ -2165,7 +2170,8 @@ cdef class PyBladerfDevice:
                     event.event_type, event.flags),
                 'error_code': event.error_code,
                 **_rf_event_validity_fields(event.event_type, event.flags,
-                                            event.rfic_status),
+                                            event.rfic_status,
+                                            event.epoch_id),
             })
         _correlate_rx_invalidation_channel(items)
         return {'events': items, 'next_sequence': next_sequence,
@@ -2363,7 +2369,8 @@ cdef class PyBladerfDevice:
             'error_code': final_event.error_code,
             **_rf_event_validity_fields(final_event.event_type,
                                         final_event.flags,
-                                        final_event.rfic_status),
+                                        final_event.rfic_status,
+                                        final_event.epoch_id),
         }
 
     def pybladerf_rx_transition_get_events(self, transaction_id: int) -> dict:
@@ -2403,7 +2410,8 @@ cdef class PyBladerfDevice:
                     event.event_type, event.flags),
                 'error_code': event.error_code,
                 **_rf_event_validity_fields(event.event_type, event.flags,
-                                            event.rfic_status),
+                                            event.rfic_status,
+                                            event.epoch_id),
             })
         _correlate_rx_invalidation_channel(event_list)
         return {'events': event_list,

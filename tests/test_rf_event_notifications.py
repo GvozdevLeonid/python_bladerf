@@ -647,10 +647,12 @@ def test_lo_pll_calibration_and_nios_intermediate_events_are_invalid():
 ])
 def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_name):
     assert _rf_event_name(event_type) == event_name
-    fields = _rf_event_validity_fields(event_type, 0x12345678, 0x9abcdef0)
+    fields = _rf_event_validity_fields(
+        event_type, 0x12345678, 0x9abcdef0, 37)
     assert "iq_valid" not in fields
     assert "affected_rx_channels" not in fields
     assert fields["affected_tx_channels"] == ["TX1", "TX2"]
+    assert fields["tx_epoch_id"] == 37
     assert fields["tx_link_valid"] is (event_type in (30, 36))
 
 
