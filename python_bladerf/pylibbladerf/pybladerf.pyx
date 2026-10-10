@@ -686,7 +686,8 @@ _RX_EPOCH_SCOPED_EVENTS = {
 }
 
 
-def _annotate_stale_rx_events(events: list, active_epoch):
+def _annotate_stale_rx_events(events: list, active_epoch,
+                              history_complete: bool = True):
     """Keep delayed diagnostics from an older RX transaction out of the
     current epoch's admission state while still delivering them to observers.
 
@@ -694,6 +695,9 @@ def _annotate_stale_rx_events(events: list, active_epoch):
     disambiguates the FPGA's 8-bit epoch counter after wrap; the epoch alone
     remains useful for legacy invalidation events with transaction_id zero.
     """
+    if not history_complete:
+        return None
+
     for event in events:
         name = str(event.get('event_name', ''))
         if (event.get('validity_untrusted') or
@@ -2765,7 +2769,8 @@ cdef class PyBladerfDevice:
             result = self.pybladerf_rf_events_since()
             self.__rf_event_cursor = result['next_sequence']
             self.__rx_delivery_epoch = _annotate_stale_rx_events(
-                result['events'], self.__rx_delivery_epoch)
+                result['events'], self.__rx_delivery_epoch,
+                bool(result['history_complete']))
             if any(event['event_name'] == 'rx_data_withheld'
                    for event in result['events']):
                 # The native event is richer and durable; do not also synthesize

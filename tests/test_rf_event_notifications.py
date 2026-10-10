@@ -602,6 +602,17 @@ def test_incomplete_event_history_is_never_hidden_as_stale():
     assert _rx_delivery_revoked_after_events(False, events) is True
 
 
+def test_incomplete_batch_discards_previous_epoch_identity():
+    events = [{"event_name": "rx_data_invalidated", "transaction_id": 7,
+               "epoch_id": 3, "iq_valid": False}]
+
+    current = _annotate_stale_rx_events(
+        events, (263, 3), history_complete=False)
+
+    assert "stale_epoch" not in events[0]
+    assert current is None
+
+
 def test_rf_event_dispatch_contains_base_exception_and_continues_batch():
     received = []
     errors = []
