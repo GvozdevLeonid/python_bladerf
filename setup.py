@@ -1,6 +1,7 @@
 import subprocess  # noqa I001
 import sys
 from os import environ, getenv, path
+from shlex import split as shlex_split
 
 import numpy
 from setuptools import Extension, find_packages, setup
@@ -52,17 +53,45 @@ if PLATFORM != 'android':
         # against the sibling bladeRF fork. pkg-config commonly points at an
         # older system install, which can silently produce an extension with
         # missing symbols or mismatched event enums. Explicit environment
-        # overrides still take precedence for packaging/release builds.
+        # overrides must provide both halves of a matched pair.
         local_bladerf_root = path.abspath(
             path.join(path.dirname(__file__), '..', 'bladerf'))
         local_bladerf_include = path.join(
             local_bladerf_root, 'host', 'libraries', 'libbladeRF', 'include')
         local_bladerf_lib = path.join(
             local_bladerf_root, 'host', 'build', 'output')
+        local_bladerf_checkout = path.isfile(
+            path.join(local_bladerf_include, 'libbladeRF.h'))
         local_bladerf_available = path.isfile(
             path.join(local_bladerf_lib, 'libbladeRF.so'))
+        explicit_cflags = environ.get('PYTHON_BLADERF_CFLAGS')
+        explicit_ldflags = environ.get('PYTHON_BLADERF_LDFLAGS')
+        have_explicit_cflags = bool(explicit_cflags)
+        have_explicit_ldflags = bool(explicit_ldflags)
 
-        if environ.get('PYTHON_BLADERF_CFLAGS', None) is None:
+        if have_explicit_cflags != have_explicit_ldflags:
+            raise RuntimeError(
+                'PYTHON_BLADERF_CFLAGS and PYTHON_BLADERF_LDFLAGS must be '
+                'set together; a partial override can mix headers and '
+                'libraries from different bladeRF builds'
+            )
+
+        if (not have_explicit_cflags and local_bladerf_checkout and
+                not local_bladerf_available):
+            raise RuntimeError(
+                'A sibling bladeRF source checkout is present, but its '
+                'host/build/output/libbladeRF.so is missing. Build that '
+                'library first or provide a matching explicit CFLAGS/LDFLAGS '
+                'pair; refusing to fall back silently to pkg-config'
+            )
+
+        if have_explicit_cflags:
+            new_cflags = explicit_cflags or ''
+            new_ldflags = explicit_ldflags or ''
+            libbladerf_h_paths = [
+                new_cflag[2:] for new_cflag in shlex_split(new_cflags)
+                if new_cflag.startswith('-I')]
+        else:
             if local_bladerf_available:
                 new_cflags = f'-I{local_bladerf_include}'
                 libbladerf_h_paths = [local_bladerf_include]
@@ -71,22 +100,23 @@ if PLATFORM != 'android':
                     new_cflags = subprocess.check_output(
                         ['pkg-config', '--cflags', 'libbladeRF']).decode(
                             'utf-8').strip()
-                    libbladerf_h_paths = [new_cflag[2:] for new_cflag in new_cflags.split()]
+                    libbladerf_h_paths = [
+                        new_cflag[2:] for new_cflag in shlex_split(new_cflags)
+                        if new_cflag.startswith('-I')]
                 except Exception:
                     raise RuntimeError(
                         'Unable to run pkg-config. Set cflags manually '
                         'export PYTHON_BLADERF_CFLAGS=') from None
-        else:
-            new_cflags = environ.get('PYTHON_BLADERF_CFLAGS', '')
-            libbladerf_h_paths = [new_cflag[2:] for new_cflag in new_cflags.split()]
 
-        if environ.get('PYTHON_BLADERF_LDFLAGS', None) is None:
+        if not have_explicit_cflags:
             if local_bladerf_available:
                 new_ldflags = (
                     f'-L{local_bladerf_lib} -lbladeRF '
                     f'-Wl,-rpath,{local_bladerf_lib}')
             else:
                 try:
+                    # CFLAGS and LDFLAGS always come from the same pkg-config
+                    # package when building outside the sibling checkout.
                     new_ldflags = subprocess.check_output(
                         ['pkg-config', '--libs', 'libbladeRF']).decode(
                             'utf-8').strip()
@@ -94,12 +124,10 @@ if PLATFORM != 'android':
                     raise RuntimeError(
                         'Unable to run pkg-config. Set libs manually '
                         'export PYTHON_BLADERF_LDFLAGS=') from None
-        else:
-            new_ldflags = environ.get('PYTHON_BLADERF_LDFLAGS', '')
         # Put library arguments after extension object files. Passing these
         # through LDFLAGS places them before the objects on setuptools' link
         # command; with --as-needed, libbladeRF is then dropped from DT_NEEDED.
-        libbladerf_link_args = new_ldflags.split()
+        libbladerf_link_args = shlex_split(new_ldflags)
 
     elif PLATFORM.startswith('win'):
         include_path = 'C:\\Program Files\\BladeRF\\include'
@@ -128,6 +156,14 @@ if PLATFORM != 'android':
 else:
     libbladerf_h_paths = [environ.get('PYTHON_BLADERF_LIBBLADERF_H_PATH', '')]
 
+LIBBLADERF_HEADER_DEPENDS = [
+    path.join(include_dir, header_name)
+    for include_dir in libbladerf_h_paths
+    for header_name in ('libbladeRF.h', 'bladeRF2.h')
+    if path.isfile(path.join(include_dir, header_name))
+]
+EXTENSION_DEPENDS = [*PXD_DEPENDS, *LIBBLADERF_HEADER_DEPENDS]
+
 
 class CustomBuildExt(build_ext):
     def run(self) -> None:  # type: ignore
@@ -136,13 +172,17 @@ class CustomBuildExt(build_ext):
         # checkout RUNPATH would otherwise be copied unchanged into a
         # nominally no-RPATH release wheel even when release linker flags are
         # supplied. Re-link every extension under the selected build mode.
-        if getenv('PYTHON_BLADERF_RELEASE_BUILD') == '1':
+        release_build = getenv('PYTHON_BLADERF_RELEASE_BUILD') == '1'
+        force_cython = (release_build or
+                        getenv('PYTHON_BLADERF_FORCE_CYTHON') == '1')
+        if release_build:
             self.force = True
 
         compile_env = {'ANDROID': PLATFORM == 'android'}
         self.distribution.ext_modules = cythonize(  # type: ignore
             self.distribution.ext_modules,
             compile_time_env=compile_env,
+            force=force_cython,
         )
         # `build_ext.__init__` captured the original `.pyx` extensions
         # before the call above. Refresh its command-local copy as well;
@@ -183,7 +223,7 @@ setup(  # type: ignore
             include_dirs=['python_bladerf/pylibbladerf', *libbladerf_h_paths, numpy.get_include()],
             extra_compile_args=['-w'],
             extra_link_args=libbladerf_link_args,
-            depends=PXD_DEPENDS,
+            depends=EXTENSION_DEPENDS,
             language='c++',
         ),
         Extension(  # type: ignore
@@ -192,7 +232,7 @@ setup(  # type: ignore
             include_dirs=['python_bladerf/pylibbladerf', 'python_bladerf/pybladerf_tools', *libbladerf_h_paths, numpy.get_include()],
             extra_compile_args=['-w'],
             extra_link_args=libbladerf_link_args,
-            depends=PXD_DEPENDS,
+            depends=EXTENSION_DEPENDS,
             language='c++',
         ),
         Extension(  # type: ignore
@@ -201,7 +241,7 @@ setup(  # type: ignore
             include_dirs=['python_bladerf/pylibbladerf', 'python_bladerf/pybladerf_tools', *libbladerf_h_paths, numpy.get_include()],
             extra_compile_args=['-w'],
             extra_link_args=libbladerf_link_args,
-            depends=PXD_DEPENDS,
+            depends=EXTENSION_DEPENDS,
             language='c++',
         ),
         Extension(  # type: ignore
@@ -210,7 +250,7 @@ setup(  # type: ignore
             include_dirs=['python_bladerf/pylibbladerf', 'python_bladerf/pybladerf_tools', *libbladerf_h_paths, numpy.get_include()],
             extra_compile_args=['-w'],
             extra_link_args=libbladerf_link_args,
-            depends=PXD_DEPENDS,
+            depends=EXTENSION_DEPENDS,
             language='c++',
         ),
     ],

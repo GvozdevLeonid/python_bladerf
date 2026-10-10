@@ -27,6 +27,16 @@ not add the local-checkout RUNPATH used by developer builds. Keep the linker
 flags free of `-Wl,-rpath,...`; the installed libbladeRF must be discoverable
 through the target system's normal dynamic-loader paths.
 
+In a multi-repository checkout, run the RF-event tests through
+`tests/run_local_rf_event_tests.sh`. It force-rebuilds the Cython extensions
+against the sibling bladeRF checkout, verifies that Python imports the local
+extension and that the dynamic loader resolves its exact local libbladeRF,
+then runs the RF-event and sweep-helper tests. If the sibling source checkout
+exists without its built library, setup fails instead of silently using an
+older system `pkg-config` installation. Outside that checkout, provide both
+`PYTHON_BLADERF_CFLAGS` and `PYTHON_BLADERF_LDFLAGS` together or use the
+matching `pkg-config` package.
+
 ```sh
 export PYTHON_BLADERF_RELEASE_BUILD=1
 export PYTHON_BLADERF_CFLAGS="-I$BLADERF_PREFIX/include"
