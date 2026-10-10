@@ -114,6 +114,8 @@ cdef class PyBladerfDevice:
     cdef bint __rf_event_dispatching
     cdef bint __rx_data_withheld
     cdef object __rf_event_dispatch_lock
+    cdef object __rf_event_lifecycle_lock
+    cdef bint __rf_event_closing
     cdef object __rf_event_poll_stop
     cdef object __rf_event_poll_thread
 

@@ -85,6 +85,12 @@ def _rf_event_poll_loop(stop_event, device_ref, interval_s: float) -> None:
         outage_reported = False
         del device
 
+
+def _reject_rf_event_poller_close(poller_thread, current_thread) -> None:
+    if poller_thread is current_thread:
+        raise RuntimeError(
+            'pybladerf_close() cannot run from an RF event callback')
+
 # `flags` on an `rx_data_withheld` native event is a bitmask. Export the
 # timestamp-continuity reason so Python consumers can distinguish it from an
 # epoch boundary or missing certificate.
@@ -2282,6 +2288,8 @@ cdef class PyBladerfDevice:
         self.__rx_data_withheld = False
         self.__rx_event_dispatch_deferred = False
         self.__rf_event_dispatch_lock = threading.RLock()
+        self.__rf_event_lifecycle_lock = threading.RLock()
+        self.__rf_event_closing = False
         self.__rf_event_poll_stop = None
         self.__rf_event_poll_thread = None
 
@@ -2324,14 +2332,33 @@ cdef class PyBladerfDevice:
     def pybladerf_close(self) -> None:
         global global_callbacks
 
-        self.__stop_rf_event_poller()
+        # A callback runs on the poller thread while the dispatcher owns its
+        # lock. Closing there would destroy the native handle underneath the
+        # active dispatch and bypass the normal poller join.
+        _reject_rf_event_poller_close(
+            self.__rf_event_poll_thread, threading.current_thread())
 
-        if self.__bladerf_device is not NULL:
-            if <size_t> self.__bladerf_device in global_callbacks.keys():
-                global_callbacks.pop(<size_t> self.__bladerf_device)
+        # Serialize close against callback registration. Otherwise add() can
+        # observe a live poller just before close stops it, leaving a callback
+        # registered with no thread left to deliver events.
+        with self.__rf_event_lifecycle_lock:
+            self.__rf_event_closing = True
+            stop_event = self.__rf_event_poll_stop
+            poller = self.__rf_event_poll_thread
+            if stop_event is not None:
+                stop_event.set()
+        if poller is not None:
+            poller.join()
 
-            cbladerf.bladerf_close(self.__bladerf_device)
-            self.__bladerf_device = NULL
+        with self.__rf_event_lifecycle_lock:
+            self.__rf_event_poll_stop = None
+            self.__rf_event_poll_thread = None
+            if self.__bladerf_device is not NULL:
+                if <size_t> self.__bladerf_device in global_callbacks.keys():
+                    global_callbacks.pop(<size_t> self.__bladerf_device)
+
+                cbladerf.bladerf_close(self.__bladerf_device)
+                self.__bladerf_device = NULL
 
     def pybladerf_get_devinfo(self) -> pybladerf_devinfo:
         cdef pybladerf_devinfo info = pybladerf_devinfo()
@@ -2424,43 +2451,37 @@ cdef class PyBladerfDevice:
         that completes a wrapper API call or the async RX backend thread. RX
         callbacks run without libbladeRF's stream mutex, but still execute on
         the streaming thread: keep observers short, and do not deinitialize
-        the active stream or close its device from the callback. Request
-        stream shutdown via its callback return value and tear it down after
-        the callback has returned.
+        the active stream or close its device from the callback. The wrapper
+        rejects device close from the RF event poller callback; request stream
+        shutdown via its callback return value and tear it down after the
+        callback has returned.
         """
         if not callable(callback):
             raise TypeError('callback must be callable')
-        with self.__rf_event_dispatch_lock:
-            # Start at the current tail so registration never replays old events.
-            tail = self.pybladerf_rf_events_since(self.__rf_event_cursor)
-            self.__rf_event_cursor = _rf_event_registration_cursor(
-                self.__rf_event_cursor, tail)
-            self.__rf_event_callbacks.append(callback)
-            if self.__rf_event_poll_thread is None:
-                stop_event = threading.Event()
-                poller = threading.Thread(
-                    target=_rf_event_poll_loop,
-                    args=(stop_event, weakref.ref(self), 0.02),
-                    name='bladeRF-rf-events',
-                    daemon=True,
-                )
-                self.__rf_event_poll_stop = stop_event
-                self.__rf_event_poll_thread = poller
-                poller.start()
+        with self.__rf_event_lifecycle_lock:
+            if self.__rf_event_closing:
+                raise RuntimeError('cannot register callback on a closed device')
+            with self.__rf_event_dispatch_lock:
+                # Start at the current tail so registration never replays old events.
+                tail = self.pybladerf_rf_events_since(self.__rf_event_cursor)
+                self.__rf_event_cursor = _rf_event_registration_cursor(
+                    self.__rf_event_cursor, tail)
+                self.__rf_event_callbacks.append(callback)
+                if self.__rf_event_poll_thread is None:
+                    stop_event = threading.Event()
+                    poller = threading.Thread(
+                        target=_rf_event_poll_loop,
+                        args=(stop_event, weakref.ref(self), 0.02),
+                        name='bladeRF-rf-events',
+                        daemon=True,
+                    )
+                    self.__rf_event_poll_stop = stop_event
+                    self.__rf_event_poll_thread = poller
+                    poller.start()
 
     def pybladerf_remove_rf_event_callback(self, callback) -> None:
         with self.__rf_event_dispatch_lock:
             self.__rf_event_callbacks.remove(callback)
-
-    def __stop_rf_event_poller(self) -> None:
-        stop_event = self.__rf_event_poll_stop
-        poller = self.__rf_event_poll_thread
-        if stop_event is not None:
-            stop_event.set()
-        if poller is not None and poller is not threading.current_thread():
-            poller.join()
-        self.__rf_event_poll_stop = None
-        self.__rf_event_poll_thread = None
 
     def pybladerf_get_rf_event_callback_errors(self, clear: bool = False) -> list:
         errors = list(self.__rf_event_callback_errors)
