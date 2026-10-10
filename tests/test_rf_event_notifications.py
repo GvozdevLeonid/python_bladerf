@@ -132,6 +132,14 @@ def test_device_close_is_rejected_from_stream_callback_context():
         device.pybladerf_invoke_stream_callback(device.pybladerf_close)
 
 
+def test_stream_deinit_is_rejected_from_stream_callback_context():
+    device = PyBladerfDevice()
+    stream = pybladerf_stream()
+    with pytest.raises(RuntimeError, match='stream callback'):
+        device.pybladerf_invoke_stream_callback(
+            lambda: device.pybladerf_deinit_stream(stream))
+
+
 def test_register_and_correction_inputs_reject_narrowing_before_native_call():
     device = PyBladerfDevice()
     with pytest.raises(ValueError):

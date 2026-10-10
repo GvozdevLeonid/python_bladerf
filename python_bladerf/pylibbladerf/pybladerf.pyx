@@ -108,6 +108,13 @@ def _reject_stream_callback_close(callback_thread_ids,
             'pybladerf_close() cannot run from a stream callback')
 
 
+def _reject_stream_callback_deinit(callback_thread_ids,
+                                   current_thread_id: int) -> None:
+    if current_thread_id in callback_thread_ids:
+        raise RuntimeError(
+            'pybladerf_deinit_stream() cannot run from a stream callback')
+
+
 def _start_rf_event_poller(poller, on_failure) -> None:
     try:
         poller.start()
@@ -2689,9 +2696,9 @@ cdef class PyBladerfDevice:
         callbacks run without libbladeRF's stream mutex, but still execute on
         the streaming thread: keep observers short, and do not deinitialize
         the active stream or close its device from the callback. The wrapper
-        rejects device close from RF event and async stream callbacks; request
-        stream shutdown via its callback return value and tear it down after
-        the callback has returned.
+        rejects stream deinit and device close from async stream callbacks,
+        and device close from RF event callbacks. Request stream shutdown via
+        its callback return value and tear it down after the callback returns.
         """
         if not callable(callback):
             raise TypeError('callback must be callable')
@@ -3925,8 +3932,12 @@ cdef class PyBladerfDevice:
             self, 'pybladerf_submit_stream_buffer_nb()', result)
 
     def pybladerf_deinit_stream(self, stream: pybladerf_stream) -> None:
-        cdef cbladerf.bladerf_stream *c_stream = stream.get_ptr()
+        cdef cbladerf.bladerf_stream *c_stream
         cdef pybladerf_async_data *async_data
+
+        _reject_stream_callback_deinit(
+            self.__stream_callback_thread_ids, threading.get_ident())
+        c_stream = stream.get_ptr()
 
         if c_stream == NULL:
             return
