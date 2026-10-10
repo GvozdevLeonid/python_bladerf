@@ -87,6 +87,8 @@ from python_bladerf.pylibbladerf.pybladerf import (
 import gc
 import threading
 import weakref
+
+import numpy as np
 import pytest
 
 RX_INVALID_FIELDS = {
@@ -122,6 +124,31 @@ def test_register_and_correction_inputs_reject_narrowing_before_native_call():
     with pytest.raises(ValueError):
         device.pybladerf_set_correction(
             0, pybladerf_correction.PYBLADERF_CORR_PHASE, 4097)
+
+
+def test_rx_transition_apis_validate_rx_channels_and_transaction_ids():
+    device = PyBladerfDevice()
+    for channel in (-1, 1, 3, 4, 255, 0x100000000):
+        with pytest.raises(ValueError):
+            device.pybladerf_rx_transition_begin(channel, 1_835_000_000, 0, 1000)
+        with pytest.raises(ValueError):
+            device.pybladerf_rx_capture_close(channel)
+
+    for transaction_id in (0, -1, 0x100000000, 1.5, '1'):
+        with pytest.raises(ValueError):
+            device.pybladerf_rx_transition_get_events(transaction_id)
+        with pytest.raises(ValueError):
+            device.pybladerf_rx_transition_get_nios_timing(transaction_id)
+
+
+def test_sync_rx_capture_close_rejects_tx_and_invalid_channel_before_native():
+    device = PyBladerfDevice()
+    samples = np.zeros(2, dtype=np.int16)
+    metadata = pybladerf_metadata()
+    for channel in (1, 3, 4, 255):
+        with pytest.raises(ValueError):
+            device.pybladerf_sync_rx_capture_close(
+                channel, samples, 1, metadata, 100)
 
 
 def test_tx_profile_and_metadata_fields_reject_integer_wraparound():

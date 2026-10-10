@@ -743,6 +743,11 @@ def PYBLADERF_CHANNEL_IS_TX(channel: int) -> bool:
 def PYBLADERF_CHANNEL_IS_RX(channel: int) -> bool:
     return not (channel & 1)
 
+def _validate_rx_channel(channel: int, name: str = 'channel') -> int:
+    if not isinstance(channel, (int, np.integer)) or channel not in (0, 2):
+        raise ValueError(f'{name} must be RX1 (0) or RX2 (2)')
+    return int(channel)
+
 PYBLADERF_CHANNEL_INVALID = -1
 PYBLADERF_DIRECTION_MASK = 0x1
 
@@ -2573,9 +2578,7 @@ cdef class PyBladerfDevice:
         cdef uint32_t transaction_id
         cdef cbladerf.bladerf_quick_tune *quick_tune_ptr = NULL
 
-        if not isinstance(channel, (int, np.integer)) or \
-                channel < 0 or channel > 255:
-            raise ValueError('channel must fit uint8')
+        channel = _validate_rx_channel(channel)
         frequency_hz = self.__validate_uint64(frequency_hz, 'frequency_hz', True)
         required_events_mask = self.__validate_uint32(
             required_events_mask, 'required_events_mask')
@@ -2607,6 +2610,7 @@ cdef class PyBladerfDevice:
 
     def pybladerf_rx_capture_close(self, channel: int) -> None:
         """Revoke the certified finite-capture epoch and close the FPGA RX gate."""
+        channel = _validate_rx_channel(channel)
         result = cbladerf.bladerf_rx_capture_close(
             self.__bladerf_device, channel)
         self.pybladerf_dispatch_rf_events()
@@ -2636,9 +2640,7 @@ cdef class PyBladerfDevice:
         self.__validate_sync_sample_buffer(
             samples, num_samples, timeout_ms, 0,
             'pybladerf_sync_rx_capture_close')
-        if not isinstance(channel, (int, np.integer)) or \
-                channel < 0 or channel > 255:
-            raise ValueError('channel must fit uint8')
+        channel = _validate_rx_channel(channel)
         c_num_samples = <unsigned int> num_samples
         c_timeout_ms = <unsigned int> timeout_ms
         c_channel = channel
@@ -2720,6 +2722,9 @@ cdef class PyBladerfDevice:
         cdef list event_list = []
         cdef cbladerf.bladerf_rf_event *event
 
+        transaction_id = self.__validate_uint32(
+            transaction_id, 'transaction_id', True)
+
         result = cbladerf.bladerf_rx_transition_get_events(
             self.__bladerf_device, transaction_id, events, 64,
             &event_count, &history_complete)
@@ -2764,6 +2769,8 @@ cdef class PyBladerfDevice:
         separate from host-monotonic USB OUT/IN event timestamps.
         """
         cdef cbladerf.bladerf_rx_transition_nios_timing timing
+        transaction_id = self.__validate_uint32(
+            transaction_id, 'transaction_id', True)
         result = cbladerf.bladerf_rx_transition_get_nios_timing(
             self.__bladerf_device, transaction_id, &timing)
         raise_error('pybladerf_rx_transition_get_nios_timing()', result)
