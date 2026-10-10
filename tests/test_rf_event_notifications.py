@@ -67,6 +67,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     PyBladerfDevice,
     _rf_event_poll_loop,
     _dispatch_rf_event_batch,
+    _mark_events_untrusted_after_history_loss,
     _correlate_rx_invalidation_channel,
     _dispatch_rx_data_withheld,
     _rf_event_name,
@@ -201,7 +202,13 @@ def test_async_rx_metadata_snapshot_marks_unavailable_epoch_explicitly():
 
 
 def test_dispatch_synthesizes_history_loss_before_retained_events():
-    retained = [{"event_name": "rx_data_invalidated", "flags": 1}]
+    retained = [
+        {"event_name": "rx_data_invalidated", "flags": 1,
+         "iq_valid": False},
+        {"event_name": "rx_first_valid_host_data", "iq_valid": True,
+         "rx_epoch_valid": True},
+        {"event_name": "tx_link_valid", "tx_link_valid": True},
+    ]
     received = []
     errors = []
     notifications = _dispatch_rf_event_batch(
@@ -210,7 +217,8 @@ def test_dispatch_synthesizes_history_loss_before_retained_events():
          "next_sequence": 69}, previous_cursor=4)
 
     assert [event["event_name"] for event in notifications] == [
-        "rf_event_history_lost", "rx_data_invalidated"]
+        "rf_event_history_lost", "rx_data_invalidated",
+        "rx_first_valid_host_data", "tx_link_valid"]
     assert notifications[0]["after_sequence"] == 4
     assert notifications[0]["observed_through_sequence"] == 69
     assert notifications[0]["history_complete"] is False
@@ -218,9 +226,31 @@ def test_dispatch_synthesizes_history_loss_before_retained_events():
     assert notifications[0]["affected_rx_channels"] == ["RX1", "RX2"]
     assert notifications[0]["tx_link_valid"] is False
     assert notifications[0]["affected_tx_channels"] == ["TX1", "TX2"]
+    assert notifications[2]["iq_valid"] is False
+    assert notifications[2]["rx_epoch_valid"] is False
+    assert notifications[2]["validity_untrusted"] is True
+    assert notifications[3]["tx_link_valid"] is False
+    assert notifications[3]["validity_untrusted"] is True
     assert received == notifications
     assert errors == [{"error": "RF event history overrun",
                        "history_complete": False}]
+
+
+def test_history_loss_taints_events_returned_from_native_history_query():
+    retained = [
+        {"event_name": "rx_first_valid_host_data", "iq_valid": True,
+         "rx_epoch_valid": True},
+        {"event_name": "tx_status_recovered", "tx_link_valid": True},
+    ]
+
+    assert _mark_events_untrusted_after_history_loss(retained) is retained
+    assert retained == [
+        {"event_name": "rx_first_valid_host_data", "iq_valid": False,
+         "rx_epoch_valid": False, "history_complete": False,
+         "validity_untrusted": True},
+        {"event_name": "tx_status_recovered", "tx_link_valid": False,
+         "history_complete": False, "validity_untrusted": True},
+    ]
 
 
 def test_history_loss_notification_reaches_callbacks_and_records_errors():

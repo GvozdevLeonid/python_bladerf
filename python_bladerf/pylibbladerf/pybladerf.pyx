@@ -378,6 +378,25 @@ def _rf_event_validity_fields(event_type: int, flags: int,
     return {**timestamp_fields, **channel_fields, **invalid_rx_fields,
             'withheld_reason': reasons.get(reason, 'unknown')}
 
+def _mark_events_untrusted_after_history_loss(events: list) -> list:
+    """A retained positive event cannot restore current validity after a gap.
+
+    The ring reports only retained records, not their per-record sequence
+    numbers. Any one of them may precede an overwritten invalidation, so a
+    callback cannot safely use it to restore RX IQ or TX link validity.
+    """
+    for event in events:
+        event['history_complete'] = False
+        event['validity_untrusted'] = True
+        if event.get('iq_valid') is True:
+            event['iq_valid'] = False
+        if event.get('rx_epoch_valid') is True:
+            event['rx_epoch_valid'] = False
+        if event.get('tx_link_valid') is True:
+            event['tx_link_valid'] = False
+    return events
+
+
 def _rf_event_notifications(events, history_complete: bool,
                             after_sequence: int, observed_sequence: int) -> list:
     """Add an explicit notification when the bounded native event ring lost
@@ -385,6 +404,7 @@ def _rf_event_notifications(events, history_complete: bool,
     a side-channel error list alone is too easy for consumers to miss."""
     notifications = []
     if not history_complete:
+        _mark_events_untrusted_after_history_loss(events)
         notifications.append({
             'host_monotonic_ns': None,
             'fpga_timestamp': None,
@@ -2173,6 +2193,8 @@ cdef class PyBladerfDevice:
                                             event.rfic_status,
                                             event.epoch_id),
             })
+        if not complete:
+            _mark_events_untrusted_after_history_loss(items)
         _correlate_rx_invalidation_channel(items)
         return {'events': items, 'next_sequence': next_sequence,
                 'history_complete': bool(complete)}
