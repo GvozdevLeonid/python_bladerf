@@ -241,24 +241,32 @@ def _rf_event_validity_fields(event_type: int, flags: int,
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RFIC_STATE_INVALID:
         return {'tx_rfic_state_valid': False,
                 'tx_valid': False,
+                'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_FAILED:
         return {'tx_valid': False,
+                'tx_rfic_state_valid': False,
                 'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 'tx_retune_failure_count': int(flags),
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING:
-        return {'tx_frequency_valid': False,
+        return {'tx_valid': False,
+                'tx_rfic_state_valid': False,
+                'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED:
-        return {'tx_frequency_valid': False,
+        return {'tx_valid': False,
+                'tx_rfic_state_valid': False,
+                'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_COMPLETION_LOST:
-        return {'tx_frequency_valid': False,
+        return {'tx_valid': False,
+                'tx_rfic_state_valid': False,
+                'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID:
@@ -266,7 +274,9 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID:
-        return {'tx_frequency_valid': False,
+        return {'tx_valid': False,
+                'tx_rfic_state_valid': False,
+                'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type in (
@@ -275,6 +285,10 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         return {'tx_link_valid': False,
                 'tx_rfic_state_valid': False,
                 'tx_valid': False,
+                **({'tx_frequency_valid': False}
+                   if event_type ==
+                       cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE
+                   else {}),
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type in (cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE,
@@ -2185,6 +2199,9 @@ cdef class PyBladerfDevice:
         validity, TX RFIC state, scheduled TX LO pending/applied/lost events,
         stream faults, and incomplete-history notifications. TX frequency
         validity is reported separately from transport and RFIC certificates.
+        A TX retune revokes the aggregate, RFIC-state, and frequency
+        certificates; the wrapper restores aggregate validity only after a
+        later native status-recovery event verifies transport and RFIC state.
 
         Native history is polled on a daemon thread, so runtime events are
         delivered while another call such as ``sync_rx`` is blocked. Callback

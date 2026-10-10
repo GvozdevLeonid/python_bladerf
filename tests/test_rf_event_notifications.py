@@ -735,19 +735,21 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
     if event_type in (33, 34, 37):
         assert fields["tx_rfic_state_valid"] is False
         assert fields["tx_valid"] is False
+    if event_type in (33, 40):
+        assert fields["tx_frequency_valid"] is False
     if event_type == 41:
         assert "tx_link_valid" not in fields
-        assert "tx_rfic_state_valid" not in fields
+        assert fields["tx_rfic_state_valid"] is False
         assert fields["tx_valid"] is False
         assert fields["tx_retune_failure_count"] == 0x12345678
     if event_type in (42, 44, 46):
         assert fields["tx_frequency_valid"] is False
-        assert "tx_valid" not in fields
+        assert fields["tx_valid"] is False
     if event_type == 43:
         assert fields["tx_frequency_valid"] is False
-        assert "tx_valid" not in fields
+        assert fields["tx_valid"] is False
         assert "tx_link_valid" not in fields
-        assert "tx_rfic_state_valid" not in fields
+        assert fields["tx_rfic_state_valid"] is False
     if event_type == 45:
         assert fields["tx_frequency_valid"] is True
         assert "tx_valid" not in fields
@@ -759,11 +761,14 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
     elif event_type == 39:
         assert fields["tx_rfic_state_valid"] is True
         assert "tx_valid" not in fields
-    elif event_type in (42, 43, 44, 45, 46):
+    elif event_type in (42, 43, 44, 46):
+        assert fields["tx_rfic_state_valid"] is False
+        assert fields["tx_valid"] is False
+    elif event_type == 45:
         assert "tx_rfic_state_valid" not in fields
         assert "tx_valid" not in fields
     elif event_type == 41:
-        assert "tx_rfic_state_valid" not in fields
+        assert fields["tx_rfic_state_valid"] is False
         assert fields["tx_valid"] is False
     else:
         assert fields["tx_rfic_state_valid"] is False
