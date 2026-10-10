@@ -1350,11 +1350,12 @@ class PyBladerfDevice:
         ...
 
     def pybladerf_add_rf_event_callback(self, callback: Callable[[dict[str, Any]], Any]) -> None:
-        '''Register a callback for RF transitions, RX invalidations,
-        stream overruns, unsupported RX formats, event-only RX data-withheld
-        notices, and rf_event_history_lost notifications. Native history is
-        polled on a daemon thread, so callbacks may run on that thread while
-        another wrapper call is blocked, or synchronously after an API call.'''
+        '''Register a callback for RF transitions, RX/TX validity and RFIC
+        state, stream faults, unsupported RX formats, withheld-IQ notices,
+        unknown future event types, and incomplete-history/poller failures.
+        Native history is polled on a daemon thread, so callbacks may run on
+        that thread while another wrapper call is blocked, or synchronously
+        after an API call.'''
         ...
 
     def pybladerf_remove_rf_event_callback(self, callback: Callable[[dict[str, Any]], Any]) -> None:

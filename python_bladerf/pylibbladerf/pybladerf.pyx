@@ -2130,7 +2130,9 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_set_gain()', result)
 
     def pybladerf_add_rf_event_callback(self, callback) -> None:
-        """Register an observer for all RF events, including IQ invalidation.
+        """Register an observer for all RF events, including RX/TX
+        validity, TX RFIC state, stream faults, and incomplete-history
+        notifications.
 
         Native history is polled on a daemon thread, so runtime events are
         delivered while another call such as ``sync_rx`` is blocked. Callback
