@@ -620,6 +620,10 @@ def test_rx_scheduled_retune_failure_is_explicit_diagnostic():
     assert _rf_event_validity_fields(48, 7) == {
         "rx_retune_failure_count": 7,
     }
+    assert _rf_event_name(49) == "rx_retune_status_unavailable"
+    assert _rf_event_validity_fields(49, 0) == {
+        "rx_retune_status_available": False,
+    }
 
 
 def test_invalidation_channel_context_is_a_distinct_invalid_event():
