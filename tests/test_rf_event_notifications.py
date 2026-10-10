@@ -561,6 +561,35 @@ def test_epoch_wrap_uses_transaction_id_to_classify_delayed_event():
     assert current == (263, 3)
 
 
+def test_new_epoch_zero_replaces_old_identity_and_rejects_late_old_data():
+    events = [
+        {"event_name": "config_accepted", "transaction_id": 264,
+         "epoch_id": 0},
+        {"event_name": "rx_epoch_valid", "transaction_id": 264,
+         "epoch_id": 0},
+        {"event_name": "rx_data_withheld", "transaction_id": 263,
+         "epoch_id": 255, "iq_valid": False},
+    ]
+
+    current = _annotate_stale_rx_events(events, (263, 255))
+
+    assert "stale_epoch" not in events[0]
+    assert "stale_epoch" not in events[1]
+    assert events[2]["stale_epoch"] is True
+    assert current == (264, 0)
+    assert _rx_delivery_revoked_after_events(False, [events[2]]) is False
+
+
+def test_epoch_zero_is_compared_as_a_real_epoch_id():
+    events = [{"event_name": "rx_data_withheld", "transaction_id": 263,
+               "epoch_id": 255, "iq_valid": False}]
+
+    current = _annotate_stale_rx_events(events, (263, 0))
+
+    assert events[0]["stale_epoch"] is True
+    assert current == (263, 0)
+
+
 def test_incomplete_event_history_is_never_hidden_as_stale():
     events = [{"event_name": "rx_data_invalidated", "transaction_id": 7,
                "epoch_id": 3, "iq_valid": False,

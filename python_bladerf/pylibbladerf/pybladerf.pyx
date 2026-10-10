@@ -677,8 +677,11 @@ def _rx_delivery_revoked_after_events(revoked: bool, events: list) -> bool:
     return revoked
 
 
-_RX_EPOCH_SCOPED_EVENTS = _RX_IQ_REVOKING_EVENTS | {
-    'rx_epoch_valid', 'rx_first_valid_host_data', 'rx_data_resumed',
+_RX_EPOCH_SCOPED_EVENTS = {
+    'rx_data_invalidated', 'rx_epoch_invalid', 'rx_stream_overrun',
+    'rx_data_withheld', 'rx_format_unsupported', 'rx_layout_unsupported',
+    'rx_epoch_abort_failed', 'rx_capture_closed',
+    'rx_first_valid_host_data', 'rx_data_resumed',
     'rx_adc_clipping', 'rx_invalidation_channel',
 }
 
@@ -706,8 +709,7 @@ def _annotate_stale_rx_events(events: list, active_epoch):
             if (event_tx != 0 and active_tx != 0 and
                     event_tx != active_tx):
                 stale = True
-            elif event_epoch != 0 and active_id != 0 and \
-                    event_epoch != active_id:
+            elif event_epoch != active_id:
                 stale = True
         if stale:
             event['stale_epoch'] = True
@@ -716,7 +718,7 @@ def _annotate_stale_rx_events(events: list, active_epoch):
         if name == 'config_accepted':
             active_epoch = None
         elif name in ('rx_epoch_valid', 'rx_first_valid_host_data',
-                      'rx_data_resumed') and event_epoch != 0:
+                      'rx_data_resumed'):
             active_epoch = (event_tx, event_epoch)
         elif name in ('rf_event_history_incomplete',
                       'rf_event_poller_error', 'error'):
