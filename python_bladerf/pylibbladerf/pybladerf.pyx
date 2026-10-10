@@ -115,6 +115,14 @@ def _reject_stream_callback_deinit(callback_thread_ids,
             'pybladerf_deinit_stream() cannot run from a stream callback')
 
 
+def _reject_rf_event_callback_deinit(dispatch_thread_id,
+                                    current_thread_id: int) -> None:
+    if (dispatch_thread_id is not None and
+            dispatch_thread_id == current_thread_id):
+        raise RuntimeError(
+            'pybladerf_deinit_stream() cannot run from an RF event callback')
+
+
 def _start_rf_event_poller(poller, on_failure) -> None:
     try:
         poller.start()
@@ -2153,15 +2161,19 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
         # If a subscriber is still running on another thread, do not expose
         # IQ ahead of the event batch it is handling.
         try:
-            if not device.pybladerf_dispatch_rf_events():
+            if not device.pybladerf_invoke_stream_callback(
+                    device.pybladerf_dispatch_rf_events):
                 device.pybladerf_defer_rx_data_delivery()
                 return PYBLADERF_STREAM_REUSE_BUFFER
-            device.pybladerf_dispatch_deferred_rx_data_withheld()
+            device.pybladerf_invoke_stream_callback(
+                device.pybladerf_dispatch_deferred_rx_data_withheld)
             if device.pybladerf_rx_delivery_revoked():
-                device.pybladerf_dispatch_rx_data_withheld()
+                device.pybladerf_invoke_stream_callback(
+                    device.pybladerf_dispatch_rx_data_withheld)
                 return PYBLADERF_STREAM_REUSE_BUFFER
             if num_samples == 0:
-                device.pybladerf_dispatch_rx_data_withheld()
+                device.pybladerf_invoke_stream_callback(
+                    device.pybladerf_dispatch_rx_data_withheld)
                 return PYBLADERF_STREAM_REUSE_BUFFER
             device.pybladerf_mark_rx_data_delivered()
         except BaseException:
@@ -2227,15 +2239,19 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
         device = global_callbacks[<size_t> dev]['device']
         # Fail closed while an earlier RF-event callback is still running.
         try:
-            if not device.pybladerf_dispatch_rf_events():
+            if not device.pybladerf_invoke_stream_callback(
+                    device.pybladerf_dispatch_rf_events):
                 device.pybladerf_defer_rx_data_delivery()
                 return PYBLADERF_STREAM_REUSE_BUFFER
-            device.pybladerf_dispatch_deferred_rx_data_withheld()
+            device.pybladerf_invoke_stream_callback(
+                device.pybladerf_dispatch_deferred_rx_data_withheld)
             if device.pybladerf_rx_delivery_revoked():
-                device.pybladerf_dispatch_rx_data_withheld()
+                device.pybladerf_invoke_stream_callback(
+                    device.pybladerf_dispatch_rx_data_withheld)
                 return PYBLADERF_STREAM_REUSE_BUFFER
             if num_samples == 0:
-                device.pybladerf_dispatch_rx_data_withheld()
+                device.pybladerf_invoke_stream_callback(
+                    device.pybladerf_dispatch_rx_data_withheld)
                 return PYBLADERF_STREAM_REUSE_BUFFER
             device.pybladerf_mark_rx_data_delivered()
         except BaseException:
@@ -2697,8 +2713,8 @@ cdef class PyBladerfDevice:
         the streaming thread: keep observers short, and do not deinitialize
         the active stream or close its device from the callback. The wrapper
         rejects stream deinit and device close from async stream callbacks,
-        and device close from RF event callbacks. Request stream shutdown via
-        its callback return value and tear it down after the callback returns.
+        and both operations from RF event callbacks. Request stream shutdown
+        via its callback return value and tear it down after the callback returns.
         """
         if not callable(callback):
             raise TypeError('callback must be callable')
@@ -3937,6 +3953,8 @@ cdef class PyBladerfDevice:
 
         _reject_stream_callback_deinit(
             self.__stream_callback_thread_ids, threading.get_ident())
+        _reject_rf_event_callback_deinit(
+            self.__rf_event_dispatch_thread_id, threading.get_ident())
         c_stream = stream.get_ptr()
 
         if c_stream == NULL:

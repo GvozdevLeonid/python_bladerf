@@ -78,6 +78,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _rf_event_poll_loop,
     _reject_rf_event_poller_close,
     _reject_rf_event_callback_close,
+    _reject_rf_event_callback_deinit,
     _start_rf_event_poller,
     _dispatch_rf_event_batch,
     pybladerf_log_set_verbosity,
@@ -138,6 +139,13 @@ def test_stream_deinit_is_rejected_from_stream_callback_context():
     with pytest.raises(RuntimeError, match='stream callback'):
         device.pybladerf_invoke_stream_callback(
             lambda: device.pybladerf_deinit_stream(stream))
+
+
+def test_stream_deinit_is_rejected_from_rf_event_callback_context():
+    current_thread_id = threading.get_ident()
+    with pytest.raises(RuntimeError, match='RF event callback'):
+        _reject_rf_event_callback_deinit(current_thread_id,
+                                         current_thread_id)
 
 
 def test_register_and_correction_inputs_reject_narrowing_before_native_call():
