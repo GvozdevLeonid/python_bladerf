@@ -2958,10 +2958,16 @@ cdef class PyBladerfDevice:
         return value
 
     def pybladerf_interleave_stream_buffer(self, layout: pybladerf_channel_layout, data_format: pybladerf_format, buffer_size: int, samples: np.ndarray[Any, Any]) -> None:
+        self.__validate_interleave_buffer(
+            layout, data_format, buffer_size, samples,
+            'pybladerf_interleave_stream_buffer')
         result = cbladerf.bladerf_interleave_stream_buffer(layout, data_format, <unsigned int> buffer_size, <void*> <uintptr_t> samples.ctypes.data)
         raise_error('pybladerf_interleave_stream_buffer()', result)
 
     def pybladerf_deinterleave_stream_buffer(self, layout: pybladerf_channel_layout, data_format: pybladerf_format, buffer_size: int, samples: np.ndarray[Any, Any]) -> None:
+        self.__validate_interleave_buffer(
+            layout, data_format, buffer_size, samples,
+            'pybladerf_deinterleave_stream_buffer')
         result = cbladerf.bladerf_deinterleave_stream_buffer(layout, data_format, <unsigned int> buffer_size, <void*> <uintptr_t> samples.ctypes.data)
         raise_error('pybladerf_deinterleave_stream_buffer()', result)
 
@@ -3202,6 +3208,50 @@ cdef class PyBladerfDevice:
         if buffer.nbytes < required_bytes:
             raise ValueError(
                 f'{caller}(): buffer has {buffer.nbytes} bytes, but '
+                f'{required_bytes} are required')
+
+    def __validate_interleave_buffer(self, layout, data_format,
+                                     buffer_size, samples,
+                                     caller: str) -> None:
+        buffer_size = self.__validate_uint32(
+            buffer_size, 'buffer_size', True)
+        if not isinstance(samples, np.ndarray) or \
+                not samples.flags.c_contiguous:
+            raise ValueError(f'{caller}(): samples must be a C-contiguous array')
+
+        if data_format in (
+                pybladerf_format.PYBLADERF_FORMAT_SC16_Q11,
+                pybladerf_format.PYBLADERF_FORMAT_SC16_Q11_META):
+            expected_dtype = np.dtype(np.int16)
+            bytes_per_sample = 4
+        elif data_format in (
+                pybladerf_format.PYBLADERF_FORMAT_SC8_Q7,
+                pybladerf_format.PYBLADERF_FORMAT_SC8_Q7_META):
+            expected_dtype = np.dtype(np.int8)
+            bytes_per_sample = 2
+        else:
+            raise ValueError(f'{caller}(): unsupported sample format')
+
+        if samples.dtype != expected_dtype:
+            raise TypeError(
+                f'{caller}(): {expected_dtype} array required, got '
+                f'{samples.dtype}')
+        if layout not in (
+                pybladerf_channel_layout.PYBLADERF_RX_X1,
+                pybladerf_channel_layout.PYBLADERF_TX_X1,
+                pybladerf_channel_layout.PYBLADERF_RX_X2,
+                pybladerf_channel_layout.PYBLADERF_TX_X2):
+            raise ValueError(f'{caller}(): invalid channel layout')
+        if layout in (
+                pybladerf_channel_layout.PYBLADERF_RX_X2,
+                pybladerf_channel_layout.PYBLADERF_TX_X2) and \
+                buffer_size % 2 != 0:
+            raise ValueError(f'{caller}(): X2 buffer size must be even')
+
+        required_bytes = buffer_size * bytes_per_sample
+        if samples.nbytes < required_bytes:
+            raise ValueError(
+                f'{caller}(): buffer has {samples.nbytes} bytes, but '
                 f'{required_bytes} are required')
 
     def __check_metadata_required(self, direction: int, caller: str) -> None:
