@@ -71,6 +71,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _correlate_rx_invalidation_channel,
     _dispatch_rx_data_withheld,
     _rf_event_name,
+    _rf_event_frequency_fields,
     _rf_event_registration_cursor,
     _rf_event_validity_fields,
     _rf_invalidation_reason,
@@ -779,6 +780,19 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
         assert fields["tx_valid"] is False
     if event_type == 47:
         assert "tx_link_valid" not in fields
+
+
+def test_tx_retune_completion_lost_preserves_frequency_provenance():
+    # Completion loss is an invalid event, but its requested frequency and
+    # any available readback still identify which queued tune was lost.
+    assert _rf_event_frequency_fields(44, 1_835_000_000, 1_836_000_000) == {
+        "requested_tx_lo_hz": 1_835_000_000,
+        "readback_tx_lo_hz": 1_836_000_000,
+    }
+    assert _rf_event_frequency_fields(44, 1_835_000_000, 0) == {
+        "requested_tx_lo_hz": 1_835_000_000,
+        "readback_tx_lo_hz": None,
+    }
 
 
 def test_tx_underrun_preserves_full_cumulative_counter():

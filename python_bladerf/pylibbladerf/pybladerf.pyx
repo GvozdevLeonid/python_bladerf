@@ -456,6 +456,30 @@ def _rf_event_validity_fields(event_type: int, flags: int,
     return {**timestamp_fields, **channel_fields, **invalid_rx_fields,
             'withheld_reason': reasons.get(reason, 'unknown')}
 
+
+def _rf_event_frequency_fields(event_type: int,
+                               requested_frequency_hz: int,
+                               readback_frequency_hz: int) -> dict:
+    tx_request_events = (
+        cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
+        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
+        cbladerf.BLADERF_RF_EVT_TX_RETUNE_COMPLETION_LOST,
+        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
+        cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID,
+    )
+    tx_readback_events = (
+        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
+        cbladerf.BLADERF_RF_EVT_TX_RETUNE_COMPLETION_LOST,
+        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
+    )
+    return {
+        'requested_tx_lo_hz': (requested_frequency_hz
+                               if event_type in tx_request_events else None),
+        'readback_tx_lo_hz': (readback_frequency_hz
+                              if event_type in tx_readback_events and
+                              readback_frequency_hz != 0 else None),
+    }
+
 def _mark_rf_event_validity_untrusted(events: list) -> list:
     """A retained positive event cannot restore validity without full context.
 
@@ -2312,16 +2336,9 @@ cdef class PyBladerfDevice:
                 'epoch_id': event.epoch_id,
                 'requested_rx_lo_hz': event.requested_rx_lo_hz,
                 'readback_rx_lo_hz': event.readback_rx_lo_hz,
-                'requested_tx_lo_hz': (event.requested_rx_lo_hz
-                    if event.event_type in (
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
-                        cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID) else None),
-                'readback_tx_lo_hz': (event.readback_rx_lo_hz
-                    if event.event_type in (
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+                **_rf_event_frequency_fields(
+                    event.event_type, event.requested_rx_lo_hz,
+                    event.readback_rx_lo_hz),
                 'rfic_status': event.rfic_status,
                 'fpga_state': int(event.fpga_state),
                 'event_type': int(event.event_type),
@@ -2522,16 +2539,9 @@ cdef class PyBladerfDevice:
             'epoch_id': final_event.epoch_id,
             'requested_rx_lo_hz': final_event.requested_rx_lo_hz,
             'readback_rx_lo_hz': final_event.readback_rx_lo_hz,
-            'requested_tx_lo_hz': (final_event.requested_rx_lo_hz
-                if final_event.event_type in (
-                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
-                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
-                    cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID) else None),
-            'readback_tx_lo_hz': (final_event.readback_rx_lo_hz
-                if final_event.event_type in (
-                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+            **_rf_event_frequency_fields(
+                final_event.event_type, final_event.requested_rx_lo_hz,
+                final_event.readback_rx_lo_hz),
             'rfic_status': final_event.rfic_status,
             'fpga_state': int(final_event.fpga_state),
             'event_type': int(final_event.event_type),
@@ -2574,16 +2584,9 @@ cdef class PyBladerfDevice:
                 'epoch_id': event.epoch_id,
                 'requested_rx_lo_hz': event.requested_rx_lo_hz,
                 'readback_rx_lo_hz': event.readback_rx_lo_hz,
-                'requested_tx_lo_hz': (event.requested_rx_lo_hz
-                    if event.event_type in (
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
-                        cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID) else None),
-                'readback_tx_lo_hz': (event.readback_rx_lo_hz
-                    if event.event_type in (
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+                **_rf_event_frequency_fields(
+                    event.event_type, event.requested_rx_lo_hz,
+                    event.readback_rx_lo_hz),
                 'rfic_status': event.rfic_status,
                 'fpga_state': int(event.fpga_state),
                 'event_type': int(event.event_type),
