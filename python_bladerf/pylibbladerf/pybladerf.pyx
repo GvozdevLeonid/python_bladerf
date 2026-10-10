@@ -2798,6 +2798,7 @@ cdef class PyBladerfDevice:
 
         with nogil:
             result = cbladerf.bladerf_sync_tx(self.__bladerf_device, c_samples_ptr, c_num_samples, c_metadata_ptr, c_timeout_ms)
+        self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_sync_tx()', result)
 
     def pybladerf_sync_rx(self, samples: np.ndarray[Any, Any], num_samples: int, metadata: pybladerf_metadata | None = None, timeout_ms: int = 0) -> None:
