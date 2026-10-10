@@ -2520,6 +2520,13 @@ cdef class PyBladerfDevice:
         cdef uint32_t transaction_id
         cdef cbladerf.bladerf_quick_tune *quick_tune_ptr = NULL
 
+        if not isinstance(channel, (int, np.integer)) or \
+                channel < 0 or channel > 255:
+            raise ValueError('channel must fit uint8')
+        frequency_hz = self.__validate_uint64(frequency_hz, 'frequency_hz', True)
+        required_events_mask = self.__validate_uint32(
+            required_events_mask, 'required_events_mask')
+        timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms', True)
         request.target_frequency_hz = frequency_hz
         request.required_events_mask = required_events_mask
         request.timeout_ms = timeout_ms
@@ -2564,15 +2571,25 @@ cdef class PyBladerfDevice:
         """
         cdef cbladerf.bladerf_metadata *c_metadata_ptr = NULL
         cdef pybladerf_metadata metadata_link
-        cdef unsigned int c_num_samples = <unsigned int> num_samples
-        cdef unsigned int c_timeout_ms = <unsigned int> timeout_ms
-        cdef int c_channel = channel
-        cdef void *c_samples_ptr = <void*> <uintptr_t> samples.ctypes.data
+        cdef unsigned int c_num_samples
+        cdef unsigned int c_timeout_ms
+        cdef int c_channel
+        cdef void *c_samples_ptr
         cdef int rx_result
         cdef int close_result = 0
 
         if not isinstance(metadata, pybladerf_metadata):
             raise TypeError('metadata must be pybladerf_metadata')
+        self.__validate_sync_sample_buffer(
+            samples, num_samples, timeout_ms, 0,
+            'pybladerf_sync_rx_capture_close')
+        if not isinstance(channel, (int, np.integer)) or \
+                channel < 0 or channel > 255:
+            raise ValueError('channel must fit uint8')
+        c_num_samples = <unsigned int> num_samples
+        c_timeout_ms = <unsigned int> timeout_ms
+        c_channel = channel
+        c_samples_ptr = <void*> <uintptr_t> samples.ctypes.data
         metadata_link = metadata
         c_metadata_ptr = <cbladerf.bladerf_metadata*> metadata_link.get_ptr()
 
@@ -2604,6 +2621,9 @@ cdef class PyBladerfDevice:
         fpga_state, event_type, error_code, etc)."""
         cdef cbladerf.bladerf_rf_event final_event
 
+        transaction_id = self.__validate_uint32(
+            transaction_id, 'transaction_id', True)
+        timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms', True)
         result = cbladerf.bladerf_rx_transition_wait(
             self.__bladerf_device, transaction_id, &final_event, timeout_ms)
         self.pybladerf_dispatch_rf_events()
@@ -2756,6 +2776,7 @@ cdef class PyBladerfDevice:
 
     def pybladerf_set_sample_rate(self, channel: int, sample_rate: int) -> int:
         cdef unsigned int actual_sample_rate
+        sample_rate = self.__validate_uint32(sample_rate, 'sample_rate', True)
         result = cbladerf.bladerf_set_sample_rate(self.__bladerf_device, channel, <unsigned int> sample_rate, &actual_sample_rate)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_sample_rate()', result)
@@ -2765,6 +2786,9 @@ cdef class PyBladerfDevice:
         cdef cbladerf.bladerf_rational_rate rate
         cdef cbladerf.bladerf_rational_rate actual_sample_rate
 
+        integer = self.__validate_uint64(integer, 'integer')
+        num = self.__validate_uint64(num, 'num')
+        den = self.__validate_uint64(den, 'den', True)
         rate.integer = <uint64_t> integer
         rate.num = <uint64_t> num
         rate.den = <uint64_t> den
@@ -2794,6 +2818,7 @@ cdef class PyBladerfDevice:
 
     def pybladerf_set_bandwidth(self, channel: int, bandwidth: int) -> int:
         cdef unsigned int actual_bandwidth
+        bandwidth = self.__validate_uint32(bandwidth, 'bandwidth', True)
         result = cbladerf.bladerf_set_bandwidth(self.__bladerf_device, channel, <unsigned int> bandwidth, &actual_bandwidth)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_bandwidth()', result)
@@ -2812,11 +2837,13 @@ cdef class PyBladerfDevice:
         return bandwidth_range
 
     def pybladerf_select_band(self, channel: int, frequency: int) -> None:
+        frequency = self.__validate_uint64(frequency, 'frequency', True)
         result = cbladerf.bladerf_select_band(self.__bladerf_device, channel, <uint64_t> frequency)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_select_band()', result)
 
     def pybladerf_set_frequency(self, channel: int, frequency: int) -> None:
+        frequency = self.__validate_uint64(frequency, 'frequency', True)
         result = cbladerf.bladerf_set_frequency(self.__bladerf_device, channel, <uint64_t> frequency)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_frequency()', result)
@@ -2892,11 +2919,15 @@ cdef class PyBladerfDevice:
             quick_tune_link = quick_tune
             c_quick_tune_ptr = <cbladerf.bladerf_quick_tune*> quick_tune_link.get_ptr()
 
-        cdef uint64_t c_timestamp = <uint64_t> timestamp
-        cdef uint64_t c_frequency = <uint64_t> frequency
+        cdef uint64_t c_timestamp
+        cdef uint64_t c_frequency
         cdef int c_channel = <int> channel
         cdef int result
 
+        timestamp = self.__validate_uint64(timestamp, 'timestamp')
+        frequency = self.__validate_uint64(frequency, 'frequency', True)
+        c_timestamp = <uint64_t> timestamp
+        c_frequency = <uint64_t> frequency
         with nogil:
             result = cbladerf.bladerf_schedule_retune(self.__bladerf_device, c_channel, c_timestamp, c_frequency, c_quick_tune_ptr)
         # libbladeRF revokes the current RX certificate before inserting a
@@ -3001,6 +3032,11 @@ cdef class PyBladerfDevice:
         return count
 
     def pybladerf_sync_config(self, layout: pybladerf_channel_layout, data_format: pybladerf_format, num_buffers: int, buffer_size: int, num_transfers: int, stream_timeout: int) -> None:
+        num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
+        # Native sync_config treats zero as "choose a valid default buffer".
+        buffer_size = self.__validate_uint32(buffer_size, 'buffer_size')
+        num_transfers = self.__validate_uint32(num_transfers, 'num_transfers', True)
+        stream_timeout = self.__validate_uint32(stream_timeout, 'stream_timeout')
         result = cbladerf.bladerf_sync_config(self.__bladerf_device, layout, data_format, <unsigned int> num_buffers, <unsigned int> buffer_size, <unsigned int> num_transfers, <unsigned int> stream_timeout)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_sync_config()', result)
@@ -3119,6 +3155,55 @@ cdef class PyBladerfDevice:
                 f'{caller}(): buffer has {samples.nbytes} bytes, but '
                 f'{required_bytes} are required for {num_samples} samples')
 
+    def __validate_uint32(self, value, name: str,
+                          positive: bool = False) -> int:
+        minimum = 1 if positive else 0
+        if not isinstance(value, (int, np.integer)) or value < minimum or \
+                value > 0xFFFFFFFF:
+            qualifier = 'positive uint32' if positive else 'uint32'
+            raise ValueError(f'{name} must fit {qualifier}')
+        return int(value)
+
+    def __validate_uint64(self, value, name: str,
+                          positive: bool = False) -> int:
+        minimum = 1 if positive else 0
+        if not isinstance(value, (int, np.integer)) or value < minimum or \
+                value > 0xFFFFFFFFFFFFFFFF:
+            qualifier = 'positive uint64' if positive else 'uint64'
+            raise ValueError(f'{name} must fit {qualifier}')
+        return int(value)
+
+    def __validate_async_sample_buffer(self, stream, buffer,
+                                       caller: str) -> None:
+        cdef pybladerf_stream stream_obj
+        if not isinstance(stream, pybladerf_stream):
+            raise ValueError(f'{caller}(): stream is not initialized')
+        stream_obj = <pybladerf_stream> stream
+        if stream_obj.get_ptr() == NULL:
+            raise ValueError(f'{caller}(): stream is not initialized')
+        if not isinstance(buffer, np.ndarray) or \
+                not buffer.flags.c_contiguous:
+            raise ValueError(f'{caller}(): buffer must be a C-contiguous array')
+
+        if stream_obj.data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11:
+            expected_dtype = np.dtype(np.int16)
+            bytes_per_sample = 4
+        elif stream_obj.data_format == pybladerf_format.PYBLADERF_FORMAT_SC8_Q7:
+            expected_dtype = np.dtype(np.int8)
+            bytes_per_sample = 2
+        else:
+            raise ValueError(f'{caller}(): unsupported stream sample format')
+
+        if buffer.dtype != expected_dtype:
+            raise TypeError(
+                f'{caller}(): {expected_dtype} buffer required, got '
+                f'{buffer.dtype}')
+        required_bytes = stream_obj.samples_per_buffer * bytes_per_sample
+        if buffer.nbytes < required_bytes:
+            raise ValueError(
+                f'{caller}(): buffer has {buffer.nbytes} bytes, but '
+                f'{required_bytes} are required')
+
     def __check_metadata_required(self, direction: int, caller: str) -> None:
         """Refuse a metadata-format transfer that was given no metadata.
 
@@ -3152,8 +3237,11 @@ cdef class PyBladerfDevice:
         cdef void **buffers
         cdef int result = -1
 
-        if (num_buffers <= 0 or samples_per_buffer <= 0 or
-                num_transfers <= 0 or num_transfers > num_buffers):
+        num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
+        samples_per_buffer = self.__validate_uint32(
+            samples_per_buffer, 'samples_per_buffer', True)
+        num_transfers = self.__validate_uint32(num_transfers, 'num_transfers', True)
+        if samples_per_buffer > 0x7FFFFFFF or num_transfers > num_buffers:
             raise raise_error('pybladerf_init_rx_stream', -8)
         if data_format not in (pybladerf_format.PYBLADERF_FORMAT_SC16_Q11,
                                pybladerf_format.PYBLADERF_FORMAT_SC8_Q7):
@@ -3189,8 +3277,11 @@ cdef class PyBladerfDevice:
         cdef void **buffers
         cdef int result = -1
 
-        if (num_buffers <= 0 or samples_per_buffer <= 0 or
-                num_transfers <= 0 or num_transfers > num_buffers):
+        num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
+        samples_per_buffer = self.__validate_uint32(
+            samples_per_buffer, 'samples_per_buffer', True)
+        num_transfers = self.__validate_uint32(num_transfers, 'num_transfers', True)
+        if samples_per_buffer > 0x7FFFFFFF or num_transfers > num_buffers:
             raise raise_error('pybladerf_init_tx_stream', -8)
         if data_format not in (pybladerf_format.PYBLADERF_FORMAT_SC16_Q11,
                                pybladerf_format.PYBLADERF_FORMAT_SC8_Q7):
@@ -3231,16 +3322,23 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_start_stream()', result)
 
     def pybladerf_submit_stream_buffer(self, stream: pybladerf_stream, buffer: np.ndarray[Any, Any], timeout_ms: int) -> None:
-        cdef cbladerf.bladerf_stream *c_stream = stream.get_ptr()
-        cdef void *c_buffer = <void*> <uintptr_t> buffer.ctypes.data
-        cdef unsigned int c_timeout_ms = <unsigned int> timeout_ms
+        cdef cbladerf.bladerf_stream *c_stream
+        cdef void *c_buffer
+        cdef unsigned int c_timeout_ms
         cdef int result
 
+        self.__validate_async_sample_buffer(stream, buffer,
+                                            'pybladerf_submit_stream_buffer')
+        c_timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms')
+        c_stream = stream.get_ptr()
+        c_buffer = <void*> <uintptr_t> buffer.ctypes.data
         with nogil:
             result = cbladerf.bladerf_submit_stream_buffer(c_stream, c_buffer, c_timeout_ms)
         raise_error('pybladerf_submit_stream_buffer()', result)
 
     def pybladerf_submit_stream_buffer_nb(self, stream: pybladerf_stream, buffer: np.ndarray[Any, Any]) -> None:
+        self.__validate_async_sample_buffer(
+            stream, buffer, 'pybladerf_submit_stream_buffer_nb')
         result = cbladerf.bladerf_submit_stream_buffer_nb(stream.get_ptr(), <void*> <uintptr_t> buffer.ctypes.data)
         raise_error('pybladerf_submit_stream_buffer_nb()', result)
 
@@ -3264,6 +3362,7 @@ cdef class PyBladerfDevice:
         Py_DECREF(stream)
 
     def pybladerf_set_stream_timeout(self, direction: pybladerf_direction, timeout: int) -> None:
+        timeout = self.__validate_uint32(timeout, 'timeout')
         result = cbladerf.bladerf_set_stream_timeout(self.__bladerf_device, direction, <unsigned int> timeout)
         raise_error('pybladerf_set_stream_timeout()', result)
 
@@ -3525,6 +3624,7 @@ cdef class PyBladerfDevice:
         return frequency
 
     def pybladerf_set_pll_refclk(self, frequency: int) -> None:
+        frequency = self.__validate_uint64(frequency, 'frequency', True)
         result = cbladerf.bladerf_set_pll_refclk(self.__bladerf_device, <uint64_t> frequency)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_pll_refclk()', result)
