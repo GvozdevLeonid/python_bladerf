@@ -5,6 +5,7 @@ import pytest
 
 from python_bladerf.sweep_helpers import (
     iq_component_views,
+    timestamp_at_or_after,
     validate_epoch_block,
     validate_transition_layout,
 )
@@ -40,6 +41,12 @@ def test_epoch_validation_accepts_only_matching_complete_block():
         actual_count=8, rx_epoch_id=7, timestamp=1000, status=0)
     transition = {"epoch_id": 7, "fpga_timestamp": 1000}
     validate_epoch_block(metadata, transition, 8, 1)
+
+
+def test_timestamp_at_or_after_crosses_uint64_wrap():
+    assert timestamp_at_or_after(2, (1 << 64) - 2)
+    assert not timestamp_at_or_after((1 << 64) - 2, 2)
+    assert not timestamp_at_or_after(1 << 63, 0)
 
 
 @pytest.mark.parametrize("changes", [

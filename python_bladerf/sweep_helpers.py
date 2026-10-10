@@ -4,6 +4,17 @@ from __future__ import annotations
 
 import numpy as np
 
+_TIMESTAMP_MASK = (1 << 64) - 1
+_TIMESTAMP_HALF_RANGE = 1 << 63
+
+
+def timestamp_at_or_after(timestamp: int, boundary: int) -> bool:
+    """Compare FPGA uint64 timestamps within the unambiguous half-range."""
+    return (
+        ((int(timestamp) - int(boundary)) & _TIMESTAMP_MASK)
+        < _TIMESTAMP_HALF_RANGE
+    )
+
 
 def iq_component_views(samples: np.ndarray, dual_channel: bool):
     """Return ``(I, Q)`` vector views for each channel in an RX buffer.
@@ -30,7 +41,8 @@ def validate_epoch_block(metadata, transition, expected_samples: int,
             f"short RX block: {metadata.actual_count}/{expected_samples} samples")
     if metadata.rx_epoch_id is None or metadata.rx_epoch_id != transition["epoch_id"]:
         raise RuntimeError("RX block epoch does not match completed transition")
-    if metadata.timestamp < transition["fpga_timestamp"]:
+    if not timestamp_at_or_after(metadata.timestamp,
+                                 transition["fpga_timestamp"]):
         raise RuntimeError("RX block timestamp precedes the certified epoch boundary")
     if metadata.status & overrun_status:
         raise RuntimeError("RX block reports an overrun; IQ block rejected")
