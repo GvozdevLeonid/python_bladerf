@@ -1930,13 +1930,22 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
         pystream = <pybladerf_stream> async_data.pystream
         device = global_callbacks[<size_t> dev]['device']
         # RX validity/overrun events are produced on the native async path.
-        # Dispatch before any valid IQ reaches the Python consumer; a
-        # zero-sample callback is an event-only wakeup for a rejected buffer.
-        device.pybladerf_dispatch_rf_events()
-        if num_samples == 0:
-            device.pybladerf_dispatch_rx_data_withheld()
-            return PYBLADERF_STREAM_REUSE_BUFFER
-        device.pybladerf_mark_rx_data_delivered()
+        # If a subscriber is still running on another thread, do not expose
+        # IQ ahead of the event batch it is handling.
+        try:
+            if not device.pybladerf_dispatch_rf_events():
+                device.pybladerf_defer_rx_data_delivery()
+                return PYBLADERF_STREAM_REUSE_BUFFER
+            device.pybladerf_dispatch_deferred_rx_data_withheld()
+            if num_samples == 0:
+                device.pybladerf_dispatch_rx_data_withheld()
+                return PYBLADERF_STREAM_REUSE_BUFFER
+            device.pybladerf_mark_rx_data_delivered()
+        except BaseException:
+            # Never let a Python/native event-dispatch exception escape a
+            # noexcept C callback or allow unannounced IQ through.
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
 
         try:
             np_buffer = np.empty(num_samples * 2, dtype=np.int16)
@@ -1989,11 +1998,19 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
     with gil:
         pystream = <pybladerf_stream> async_data.pystream
         device = global_callbacks[<size_t> dev]['device']
-        device.pybladerf_dispatch_rf_events()
-        if num_samples == 0:
-            device.pybladerf_dispatch_rx_data_withheld()
-            return PYBLADERF_STREAM_REUSE_BUFFER
-        device.pybladerf_mark_rx_data_delivered()
+        # Fail closed while an earlier RF-event callback is still running.
+        try:
+            if not device.pybladerf_dispatch_rf_events():
+                device.pybladerf_defer_rx_data_delivery()
+                return PYBLADERF_STREAM_REUSE_BUFFER
+            device.pybladerf_dispatch_deferred_rx_data_withheld()
+            if num_samples == 0:
+                device.pybladerf_dispatch_rx_data_withheld()
+                return PYBLADERF_STREAM_REUSE_BUFFER
+            device.pybladerf_mark_rx_data_delivered()
+        except BaseException:
+            stream.error_code = PYBLADERF_CALLBACK_ERROR
+            return PYBLADERF_STREAM_SHUTDOWN
 
         try:
             np_buffer = np.empty(num_samples * 2, dtype=np.int8)
@@ -2240,6 +2257,7 @@ cdef class PyBladerfDevice:
         self.__rf_event_cursor = 0
         self.__rf_event_dispatching = False
         self.__rx_data_withheld = False
+        self.__rx_event_dispatch_deferred = False
         self.__rf_event_dispatch_lock = threading.RLock()
         self.__rf_event_poll_stop = None
         self.__rf_event_poll_thread = None
@@ -2504,24 +2522,24 @@ cdef class PyBladerfDevice:
         return {'events': items, 'next_sequence': next_sequence,
                 'history_complete': bool(complete)}
 
-    def pybladerf_dispatch_rf_events(self) -> None:
+    def pybladerf_dispatch_rf_events(self) -> bool:
         # Do not consume the library's event history merely because an API
         # call completed. Without a subscriber, callers must still be able to
         # retrieve those events later with pybladerf_rf_events_since(); the
         # bounded C ring is the unconditional notification channel.
         if not self.__rf_event_callbacks:
-            return
+            return True
         # The RLock permits callbacks to use wrapper methods that may drain
         # events. Suppress that recursive drain so a newly appended event
         # cannot overtake the remainder of the current batch.
         if self.__rf_event_dispatching:
-            return
+            return False
         # If another thread is running user callback code, an API-completion
         # dispatch must not wait behind it. In particular, a blocked callback
         # may be waiting for a lock held by the thread returning from sync_rx.
         # The poller will drain any events left behind on its next pass.
         if not self.__rf_event_dispatch_lock.acquire(False):
-            return
+            return False
         self.__rf_event_dispatching = True
         try:
             previous_cursor = self.__rf_event_cursor
@@ -2538,6 +2556,15 @@ cdef class PyBladerfDevice:
         finally:
             self.__rf_event_dispatching = False
             self.__rf_event_dispatch_lock.release()
+        return True
+
+    def pybladerf_defer_rx_data_delivery(self) -> None:
+        self.__rx_event_dispatch_deferred = True
+
+    def pybladerf_dispatch_deferred_rx_data_withheld(self) -> None:
+        if self.__rx_event_dispatch_deferred:
+            self.__rx_event_dispatch_deferred = False
+            self.pybladerf_dispatch_rx_data_withheld()
 
     def pybladerf_dispatch_rx_data_withheld(self) -> None:
         self.__rx_data_withheld = _dispatch_rx_data_withheld(
