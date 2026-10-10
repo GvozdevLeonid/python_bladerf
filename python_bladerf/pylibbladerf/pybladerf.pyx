@@ -443,6 +443,7 @@ def _rf_event_notifications(events, history_complete: bool,
             # A missing event may have revoked the last certificate. The
             # wrapper cannot infer validity from an incomplete history.
             'iq_valid': False,
+            'rx_epoch_valid': False,
             'affected_rx_channels': ['RX1', 'RX2'],
             'tx_link_valid': False,
             'tx_valid': False,
@@ -2186,11 +2187,13 @@ cdef class PyBladerfDevice:
             'flags': 0,
             'error_code': None,
             'iq_valid': False,
+            'rx_epoch_valid': False,
             # A poll failure can hide a device-wide epoch invalidation.
             'affected_rx_channels': ['RX1', 'RX2'],
             # The same poll can hide a TX underrun or sticky link fault.
             'tx_link_valid': False,
             'tx_valid': False,
+            'tx_rfic_state_valid': False,
             'affected_tx_channels': ['TX1', 'TX2'],
             'history_complete': False,
             'detail': repr(exc),

@@ -224,8 +224,11 @@ def test_dispatch_synthesizes_history_loss_before_retained_events():
     assert notifications[0]["observed_through_sequence"] == 69
     assert notifications[0]["history_complete"] is False
     assert notifications[0]["iq_valid"] is False
+    assert notifications[0]["rx_epoch_valid"] is False
     assert notifications[0]["affected_rx_channels"] == ["RX1", "RX2"]
     assert notifications[0]["tx_link_valid"] is False
+    assert notifications[0]["tx_valid"] is False
+    assert notifications[0]["tx_rfic_state_valid"] is False
     assert notifications[0]["affected_tx_channels"] == ["TX1", "TX2"]
     assert notifications[2]["iq_valid"] is False
     assert notifications[2]["rx_epoch_valid"] is False
@@ -339,8 +342,11 @@ def test_event_poller_reports_transient_failure_and_recovers():
             notifications.append({
                 "event_name": "rf_event_poller_error",
                 "iq_valid": False,
+                "rx_epoch_valid": False,
                 "affected_rx_channels": ["RX1", "RX2"],
                 "tx_link_valid": False,
+                "tx_valid": False,
+                "tx_rfic_state_valid": False,
                 "affected_tx_channels": ["TX1", "TX2"],
                 "history_complete": False,
             })
@@ -364,8 +370,11 @@ def test_event_poller_reports_transient_failure_and_recovers():
     assert notifications == [{
         "event_name": "rf_event_poller_error",
         "iq_valid": False,
+        "rx_epoch_valid": False,
         "affected_rx_channels": ["RX1", "RX2"],
         "tx_link_valid": False,
+        "tx_valid": False,
+        "tx_rfic_state_valid": False,
         "affected_tx_channels": ["TX1", "TX2"],
         "history_complete": False,
     }]
