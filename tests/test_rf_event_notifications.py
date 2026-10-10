@@ -269,6 +269,7 @@ def test_sync_rx_rejects_boolean_count_and_timeout_before_native_call():
     "pybladerf_cancel_scheduled_retunes()",
     "pybladerf_submit_stream_buffer()",
     "pybladerf_submit_stream_buffer_nb()",
+    "pybladerf_get_rfic_rssi()",
 ])
 def test_rf_configuration_dispatches_invalidation_before_result(result, operation):
     calls = []

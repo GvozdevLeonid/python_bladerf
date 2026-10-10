@@ -3846,7 +3846,8 @@ cdef class PyBladerfDevice:
         cdef int32_t pre_rssi, sym_rssi
         channel = _validate_channel(channel)
         result = cbladerf.bladerf_get_rfic_rssi(self.__bladerf_device, channel, &pre_rssi, &sym_rssi)
-        raise_error('pybladerf_get_rfic_rssi()', result)
+        _dispatch_rf_events_then_raise(
+            self, 'pybladerf_get_rfic_rssi()', result)
         return pre_rssi, sym_rssi
 
     def pybladerf_get_rfic_ctrl_out(self) -> int:
