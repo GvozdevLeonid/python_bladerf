@@ -1105,6 +1105,9 @@ cdef class pybladerf_devinfo:
                  product: str = 'unknown') -> None:
 
         self.__bladerf_devinfo = <cbladerf.bladerf_devinfo*> malloc(sizeof(cbladerf.bladerf_devinfo))
+        if self.__bladerf_devinfo == NULL:
+            raise MemoryError('Unable to allocate bladeRF device info')
+        memset(self.__bladerf_devinfo, 0, sizeof(cbladerf.bladerf_devinfo))
         memset(self.__bladerf_devinfo.serial, 0, cbladerf.BLADERF_SERIAL_LENGTH)
         memset(self.__bladerf_devinfo.product, 0, cbladerf.BLADERF_DESCRIPTION_LENGTH)
         memset(self.__bladerf_devinfo.manufacturer, 0, cbladerf.BLADERF_DESCRIPTION_LENGTH)
@@ -1204,6 +1207,10 @@ cdef class pybladerf_version:
                  describe: str | None = None) -> None:
 
         self.__bladerf_version = <cbladerf.bladerf_version*> malloc(sizeof(cbladerf.bladerf_version))
+        if self.__bladerf_version == NULL:
+            raise MemoryError('Unable to allocate bladeRF version')
+        memset(self.__bladerf_version, 0, sizeof(cbladerf.bladerf_version))
+        self.__describe_bytes = None
 
         self.major = major
         self.minor = minor
@@ -1249,11 +1256,18 @@ cdef class pybladerf_version:
     property describe:
         def __get__(self) -> str:
             if self.__bladerf_version != NULL:
+                if self.__bladerf_version[0].describe == NULL:
+                    return ''
                 return self.__bladerf_version[0].describe.decode('utf-8')
 
         def __set__(self, value: str | None) -> None:
-            if value is not None and self.__bladerf_version != NULL:
+            if self.__bladerf_version != NULL:
+                if value is None:
+                    self.__describe_bytes = None
+                    self.__bladerf_version[0].describe = NULL
+                    return
                 encoded_value = value.encode('utf-8')
+                self.__describe_bytes = encoded_value
                 self.__bladerf_version[0].describe = encoded_value
 
     cdef cbladerf.bladerf_version *get_ptr(self):
@@ -1271,6 +1285,9 @@ cdef class pybladerf_trigger:
                    options: int | None = None) -> None:
 
         self.__bladerf_trigger = <cbladerf.bladerf_trigger*> malloc(sizeof(cbladerf.bladerf_trigger))
+        if self.__bladerf_trigger == NULL:
+            raise MemoryError('Unable to allocate bladeRF trigger')
+        memset(self.__bladerf_trigger, 0, sizeof(cbladerf.bladerf_trigger))
 
         self.channel = channel
         self.role = role
@@ -1343,6 +1360,9 @@ cdef class pybladerf_quick_tune:
                  spdt: int | None = None) -> None:
 
         self.__bladerf_quick_tune = <cbladerf.bladerf_quick_tune*> malloc(sizeof(cbladerf.bladerf_quick_tune))
+        if self.__bladerf_quick_tune == NULL:
+            raise MemoryError('Unable to allocate bladeRF quick tune')
+        memset(self.__bladerf_quick_tune, 0, sizeof(cbladerf.bladerf_quick_tune))
 
         self.freqsel = freqsel
         self.vcocap = vcocap
@@ -1464,8 +1484,9 @@ cdef class pybladerf_metadata:
                  actual_count: int | None = None) -> None:
 
         self.__bladerf_metadata = <cbladerf.bladerf_metadata*> malloc(sizeof(cbladerf.bladerf_metadata))
-        if self.__bladerf_metadata != NULL:
-            memset(self.__bladerf_metadata, 0, sizeof(cbladerf.bladerf_metadata))
+        if self.__bladerf_metadata == NULL:
+            raise MemoryError('Unable to allocate bladeRF metadata')
+        memset(self.__bladerf_metadata, 0, sizeof(cbladerf.bladerf_metadata))
 
         self.timestamp = timestamp
         self.flags = flags
@@ -1551,6 +1572,10 @@ cdef class pybladerf_rf_switch_config:
                  rx2_spdt_port: int | None = None) -> None:
 
         self.__bladerf_rf_switch_config = <cbladerf.bladerf_rf_switch_config*> malloc(sizeof(cbladerf.bladerf_rf_switch_config))
+        if self.__bladerf_rf_switch_config == NULL:
+            raise MemoryError('Unable to allocate bladeRF RF switch config')
+        memset(self.__bladerf_rf_switch_config, 0,
+               sizeof(cbladerf.bladerf_rf_switch_config))
 
         self.tx1_rfic_port = tx1_rfic_port
         self.tx1_spdt_port = tx1_spdt_port

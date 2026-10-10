@@ -44,6 +44,7 @@ cdef class pybladerf_devinfo:
 
 cdef class pybladerf_version:
     cdef cbladerf.bladerf_version *__bladerf_version
+    cdef object __describe_bytes
 
     cdef cbladerf.bladerf_version *get_ptr(self)
 

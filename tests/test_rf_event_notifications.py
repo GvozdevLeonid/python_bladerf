@@ -77,7 +77,9 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _rf_invalidation_reason,
     _dispatch_rf_events_then_raise,
     PYBLADERF_ERR_WOULD_BLOCK,
+    pybladerf_version,
 )
+import gc
 import threading
 import weakref
 import pytest
@@ -86,6 +88,16 @@ RX_INVALID_FIELDS = {
     "iq_valid": False,
     "affected_rx_channels": ["RX1", "RX2"],
 }
+
+
+def test_version_description_keeps_owned_python_bytes_alive():
+    version = pybladerf_version()
+    version.describe = "wrapper-owned description"
+    gc.collect()
+    assert version.describe == "wrapper-owned description"
+
+    version.describe = None
+    assert version.describe == ""
 
 
 @pytest.mark.parametrize("result", [0, -18])
