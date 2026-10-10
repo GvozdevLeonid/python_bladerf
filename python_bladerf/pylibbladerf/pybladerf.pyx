@@ -2669,6 +2669,7 @@ cdef class PyBladerfDevice:
         cdef void *c_samples_ptr
         cdef int rx_result
         cdef int close_result = 0
+        cdef bint events_dispatched
 
         if not isinstance(metadata, pybladerf_metadata):
             raise TypeError('metadata must be pybladerf_metadata')
@@ -2694,13 +2695,24 @@ cdef class PyBladerfDevice:
             if rx_result != cbladerf.BLADERF_ERR_WOULD_BLOCK:
                 close_result = cbladerf.bladerf_rx_capture_close(
                     self.__bladerf_device, c_channel)
-        self.pybladerf_dispatch_rf_events()
+        try:
+            events_dispatched = self.pybladerf_dispatch_rf_events()
+        except BaseException:
+            if rx_result == 0:
+                samples.fill(0)
+            raise
         if rx_result < 0 and close_result < 0:
             raise_error(
                 'pybladerf_sync_rx_capture_close() RX failed and capture '
                 f'close also failed ({close_result})', rx_result)
+        if close_result < 0:
+            raise_error('pybladerf_sync_rx_capture_close() close', close_result)
+        if rx_result == 0 and not events_dispatched:
+            samples.fill(0)
+            raise_error(
+                'pybladerf_sync_rx_capture_close() RF events pending',
+                cbladerf.BLADERF_ERR_UNEXPECTED)
         raise_error('pybladerf_sync_rx_capture_close() RX', rx_result)
-        raise_error('pybladerf_sync_rx_capture_close() close', close_result)
 
     def pybladerf_rx_transition_wait(self, transaction_id: int,
                                      timeout_ms: int) -> dict:
@@ -3230,10 +3242,22 @@ cdef class PyBladerfDevice:
         cdef unsigned int c_timeout_ms = <unsigned int> timeout_ms
         cdef void *c_samples_ptr = <void*> <uintptr_t> samples.ctypes.data
         cdef int result
+        cdef bint events_dispatched
 
         with nogil:
             result = cbladerf.bladerf_sync_rx(self.__bladerf_device, c_samples_ptr, c_num_samples, c_metadata_ptr, c_timeout_ms)
-        self.pybladerf_dispatch_rf_events()
+        try:
+            events_dispatched = self.pybladerf_dispatch_rf_events()
+        except BaseException:
+            if result == 0:
+                samples.fill(0)
+            raise
+        if result == 0 and not events_dispatched:
+            # A recursive/concurrent event callback has not finished the
+            # invalidity batch yet. Do not return the native output buffer as IQ.
+            samples.fill(0)
+            raise_error('pybladerf_sync_rx() RF events pending',
+                        cbladerf.BLADERF_ERR_UNEXPECTED)
         raise_error('pybladerf_sync_rx()', result)
 
     def __validate_sync_sample_buffer(self, samples, num_samples,
