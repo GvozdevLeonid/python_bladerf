@@ -218,6 +218,9 @@ def _rf_event_validity_fields(event_type: int, flags: int,
     if event_type in (cbladerf.BLADERF_RF_EVT_TX_LINK_VALID,
                       cbladerf.BLADERF_RF_EVT_TX_STATUS_RECOVERED):
         return {'tx_link_valid': True,
+                **({'tx_rfic_state_valid': False, 'tx_valid': False}
+                   if event_type == cbladerf.BLADERF_RF_EVT_TX_LINK_VALID
+                   else {}),
                 **({'tx_rfic_state_valid': True, 'tx_valid': True}
                    if event_type == cbladerf.BLADERF_RF_EVT_TX_STATUS_RECOVERED
                    else {}),
@@ -242,11 +245,16 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 **tx_epoch_fields}
     if event_type in (
             cbladerf.BLADERF_RF_EVT_TX_LINK_FAULT,
-            cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE,
-            cbladerf.BLADERF_RF_EVT_TX_STREAM_STOPPED,
-            cbladerf.BLADERF_RF_EVT_TX_EPOCH_INVALID,
             cbladerf.BLADERF_RF_EVT_TX_TRANSPORT_ERROR):
         return {'tx_link_valid': False,
+                'tx_valid': False,
+                'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields}
+    if event_type in (cbladerf.BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE,
+                      cbladerf.BLADERF_RF_EVT_TX_STREAM_STOPPED,
+                      cbladerf.BLADERF_RF_EVT_TX_EPOCH_INVALID):
+        return {'tx_link_valid': False,
+                'tx_rfic_state_valid': False,
                 'tx_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
