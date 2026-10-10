@@ -245,8 +245,25 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_FAILED:
         return {'tx_valid': False,
+                'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 'tx_retune_failure_count': int(flags),
+                **tx_epoch_fields}
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING:
+        return {'tx_frequency_valid': False,
+                'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields}
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED:
+        return {'tx_frequency_valid': False,
+                'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields}
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_COMPLETION_LOST:
+        return {'tx_frequency_valid': False,
+                'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields}
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID:
+        return {'tx_frequency_valid': True,
+                'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type in (
             cbladerf.BLADERF_RF_EVT_TX_LINK_FAULT,
@@ -399,6 +416,7 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 'tx_link_valid': False,
                 'tx_valid': False,
                 'tx_rfic_state_valid': False,
+                'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 'event_type_unknown': True}
     reasons = {
@@ -440,6 +458,8 @@ def _mark_rf_event_validity_untrusted(events: list) -> list:
             event['tx_valid'] = False
         if event.get('tx_rfic_state_valid') is True:
             event['tx_rfic_state_valid'] = False
+        if event.get('tx_frequency_valid') is True:
+            event['tx_frequency_valid'] = False
     return events
 
 
@@ -472,6 +492,7 @@ def _rf_event_notifications(events, history_complete: bool,
             'tx_link_valid': False,
             'tx_valid': False,
             'tx_rfic_state_valid': False,
+            'tx_frequency_valid': False,
             'affected_tx_channels': ['TX1', 'TX2'],
             'history_complete': False,
             'after_sequence': int(after_sequence),
@@ -639,6 +660,14 @@ def _rf_event_name(event_type: int) -> str:
         return 'tx_rfic_state_invalid'
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_FAILED:
         return 'tx_retune_failed'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING:
+        return 'tx_retune_pending'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED:
+        return 'tx_retune_applied'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_COMPLETION_LOST:
+        return 'tx_retune_completion_lost'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID:
+        return 'tx_retune_valid'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         return 'rx_data_withheld'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED:
@@ -2147,8 +2176,9 @@ cdef class PyBladerfDevice:
 
     def pybladerf_add_rf_event_callback(self, callback) -> None:
         """Register an observer for all RF events, including RX/TX
-        validity, TX RFIC state, stream faults, and incomplete-history
-        notifications.
+        validity, TX RFIC state, scheduled TX LO pending/applied/lost events,
+        stream faults, and incomplete-history notifications. TX frequency
+        validity is reported separately from transport and RFIC certificates.
 
         Native history is polled on a daemon thread, so runtime events are
         delivered while another call such as ``sync_rx`` is blocked. Callback
@@ -2222,6 +2252,7 @@ cdef class PyBladerfDevice:
             'tx_link_valid': False,
             'tx_valid': False,
             'tx_rfic_state_valid': False,
+            'tx_frequency_valid': False,
             'affected_tx_channels': ['TX1', 'TX2'],
             'history_complete': False,
             'detail': repr(exc),
@@ -2256,6 +2287,15 @@ cdef class PyBladerfDevice:
                 'epoch_id': event.epoch_id,
                 'requested_rx_lo_hz': event.requested_rx_lo_hz,
                 'readback_rx_lo_hz': event.readback_rx_lo_hz,
+                'requested_tx_lo_hz': (event.requested_rx_lo_hz
+                    if event.event_type in (
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+                'readback_tx_lo_hz': (event.readback_rx_lo_hz
+                    if event.event_type in (
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
                 'rfic_status': event.rfic_status,
                 'fpga_state': int(event.fpga_state),
                 'event_type': int(event.event_type),
@@ -2456,6 +2496,15 @@ cdef class PyBladerfDevice:
             'epoch_id': final_event.epoch_id,
             'requested_rx_lo_hz': final_event.requested_rx_lo_hz,
             'readback_rx_lo_hz': final_event.readback_rx_lo_hz,
+            'requested_tx_lo_hz': (final_event.requested_rx_lo_hz
+                if final_event.event_type in (
+                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
+                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
+                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+            'readback_tx_lo_hz': (final_event.readback_rx_lo_hz
+                if final_event.event_type in (
+                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
+                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
             'rfic_status': final_event.rfic_status,
             'fpga_state': int(final_event.fpga_state),
             'event_type': int(final_event.event_type),
@@ -2498,6 +2547,15 @@ cdef class PyBladerfDevice:
                 'epoch_id': event.epoch_id,
                 'requested_rx_lo_hz': event.requested_rx_lo_hz,
                 'readback_rx_lo_hz': event.readback_rx_lo_hz,
+                'requested_tx_lo_hz': (event.requested_rx_lo_hz
+                    if event.event_type in (
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+                'readback_tx_lo_hz': (event.readback_rx_lo_hz
+                    if event.event_type in (
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
                 'rfic_status': event.rfic_status,
                 'fpga_state': int(event.fpga_state),
                 'event_type': int(event.event_type),
