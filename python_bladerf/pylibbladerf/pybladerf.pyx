@@ -3017,6 +3017,9 @@ cdef class PyBladerfDevice:
         cdef cbladerf.bladerf_metadata *c_metadata_ptr = NULL
         cdef pybladerf_metadata metadata_link
 
+        self.__validate_sync_sample_buffer(samples, num_samples, timeout_ms, 1,
+                                           'pybladerf_sync_tx')
+
         if isinstance(metadata, pybladerf_metadata):
             metadata_link = metadata
             c_metadata_ptr = <cbladerf.bladerf_metadata*> metadata_link.get_ptr()
@@ -3037,6 +3040,9 @@ cdef class PyBladerfDevice:
         cdef cbladerf.bladerf_metadata *c_metadata_ptr = NULL
         cdef pybladerf_metadata metadata_link
 
+        self.__validate_sync_sample_buffer(samples, num_samples, timeout_ms, 0,
+                                           'pybladerf_sync_rx')
+
         if isinstance(metadata, pybladerf_metadata):
             metadata_link = metadata
             c_metadata_ptr = <cbladerf.bladerf_metadata*> metadata_link.get_ptr()
@@ -3052,6 +3058,64 @@ cdef class PyBladerfDevice:
             result = cbladerf.bladerf_sync_rx(self.__bladerf_device, c_samples_ptr, c_num_samples, c_metadata_ptr, c_timeout_ms)
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_sync_rx()', result)
+
+    def __validate_sync_sample_buffer(self, samples, num_samples,
+                                      timeout_ms, direction: int,
+                                      caller: str) -> None:
+        """Validate the raw NumPy storage before passing it to libbladeRF.
+
+        The native API receives a pointer and a sample count independently;
+        it cannot know whether the Python array is large enough or contiguous.
+        X2 layouts carry two complex channels per timestamp.
+        """
+        if not isinstance(samples, np.ndarray):
+            raise TypeError(f'{caller}(): samples must be a NumPy array')
+        if not samples.flags.c_contiguous:
+            raise ValueError(f'{caller}(): samples must be C-contiguous')
+        if not isinstance(num_samples, (int, np.integer)) or \
+                num_samples < 0 or num_samples > 0xFFFFFFFF:
+            raise ValueError(f'{caller}(): num_samples must fit uint32')
+        if not isinstance(timeout_ms, (int, np.integer)) or \
+                timeout_ms < 0 or timeout_ms > 0xFFFFFFFF:
+            raise ValueError(f'{caller}(): timeout_ms must fit uint32')
+
+        cfg = self.__sync_config.get(direction)
+        channels = 1
+        expected_dtype = None
+        if cfg is not None:
+            layout, data_format = cfg[0], int(cfg[1])
+            if int(layout) in (int(pybladerf_channel_layout.PYBLADERF_RX_X2),
+                               int(pybladerf_channel_layout.PYBLADERF_TX_X2)):
+                channels = 2
+            if data_format in (
+                    int(pybladerf_format.PYBLADERF_FORMAT_SC16_Q11),
+                    int(pybladerf_format.PYBLADERF_FORMAT_SC16_Q11_META)):
+                expected_dtype = np.dtype(np.int16)
+            elif data_format in (
+                    int(pybladerf_format.PYBLADERF_FORMAT_SC8_Q7),
+                    int(pybladerf_format.PYBLADERF_FORMAT_SC8_Q7_META)):
+                expected_dtype = np.dtype(np.int8)
+            else:
+                raise ValueError(
+                    f'{caller}(): unsupported synchronous sample format')
+
+        if expected_dtype is not None and samples.dtype != expected_dtype:
+            raise TypeError(
+                f'{caller}(): {expected_dtype} array required for configured '
+                f'format, got {samples.dtype}')
+        if expected_dtype is None and samples.dtype not in (
+                np.dtype(np.int8), np.dtype(np.int16)):
+            raise TypeError(
+                f'{caller}(): samples must use int8 or int16 storage, got '
+                f'{samples.dtype}')
+
+        bytes_per_scalar = (expected_dtype.itemsize if expected_dtype is not None
+                            else samples.dtype.itemsize)
+        required_bytes = int(num_samples) * channels * 2 * bytes_per_scalar
+        if samples.nbytes < required_bytes:
+            raise ValueError(
+                f'{caller}(): buffer has {samples.nbytes} bytes, but '
+                f'{required_bytes} are required for {num_samples} samples')
 
     def __check_metadata_required(self, direction: int, caller: str) -> None:
         """Refuse a metadata-format transfer that was given no metadata.
