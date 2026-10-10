@@ -728,7 +728,7 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
         assert fields["tx_valid"] is False
     if event_type == 41:
         assert "tx_link_valid" not in fields
-        assert fields["tx_rfic_state_valid"] is False
+        assert "tx_rfic_state_valid" not in fields
         assert fields["tx_valid"] is False
         assert fields["tx_retune_failure_count"] == 0x12345678
     if event_type == 36:

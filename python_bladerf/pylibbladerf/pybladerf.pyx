@@ -244,8 +244,7 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_FAILED:
-        return {'tx_rfic_state_valid': False,
-                'tx_valid': False,
+        return {'tx_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 'tx_retune_failure_count': int(flags),
                 **tx_epoch_fields}
