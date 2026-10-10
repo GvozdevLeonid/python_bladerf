@@ -633,7 +633,9 @@ def _rx_delivery_revoked_after_events(revoked: bool, events: list) -> bool:
         name = str(event.get('event_name', ''))
         if (name in _RX_IQ_REVOKING_EVENTS or
                 event.get('event_type_unknown') or
-                event.get('validity_untrusted')):
+                event.get('validity_untrusted') or
+                event.get('iq_valid') is False or
+                event.get('rx_epoch_valid') is False):
             revoked = True
         elif name in ('rx_first_valid_host_data', 'rx_data_resumed'):
             if (event.get('iq_valid') is True and

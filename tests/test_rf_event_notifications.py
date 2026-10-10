@@ -508,6 +508,16 @@ def test_untrusted_retained_host_data_cannot_reopen_rx_delivery():
     ]) is True
 
 
+def test_any_rx_event_that_declares_invalid_iq_keeps_delivery_fenced():
+    assert _rx_delivery_revoked_after_events(False, [
+        {"event_name": "rx_datapath_armed", "iq_valid": False,
+         "rx_epoch_valid": False},
+    ]) is True
+    assert _rx_delivery_revoked_after_events(False, [
+        {"event_name": "rx_invalidation_channel", "iq_valid": False},
+    ]) is True
+
+
 def test_rf_event_dispatch_contains_base_exception_and_continues_batch():
     received = []
     errors = []
