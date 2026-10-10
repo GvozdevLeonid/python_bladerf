@@ -121,6 +121,7 @@ cdef class PyBladerfDevice:
     cdef bint __rf_event_closing
     cdef object __rf_event_poll_stop
     cdef object __rf_event_poll_thread
+    cdef set __stream_callback_thread_ids
 
     cdef cbladerf.bladerf *get_ptr(self)
 

@@ -101,6 +101,13 @@ def _reject_rf_event_callback_close(dispatch_thread_id,
             'pybladerf_close() cannot run from an RF event callback')
 
 
+def _reject_stream_callback_close(callback_thread_ids,
+                                  current_thread_id: int) -> None:
+    if current_thread_id in callback_thread_ids:
+        raise RuntimeError(
+            'pybladerf_close() cannot run from a stream callback')
+
+
 def _start_rf_event_poller(poller, on_failure) -> None:
     try:
         poller.start()
@@ -2177,7 +2184,8 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
 
         try:
             if global_callbacks[<size_t> dev]['__rx_callback_with_metadata'] is not None:
-                result = global_callbacks[<size_t> dev]['__rx_callback_with_metadata'](
+                result = device.pybladerf_invoke_stream_callback(
+                    global_callbacks[<size_t> dev]['__rx_callback_with_metadata'],
                     global_callbacks[<size_t> dev]['device'], pystream, np_buffer,
                     num_samples, _make_rx_callback_metadata(
                         meta[0].timestamp, meta[0].flags, meta[0].status,
@@ -2185,7 +2193,10 @@ cdef void *__rx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
                         meta[0].rx_epoch_id, meta[0].rx_clipping_flags,
                         int(pystream.layout), num_samples))
             elif global_callbacks[<size_t> dev]['__rx_callback'] is not None:
-                result = global_callbacks[<size_t> dev]['__rx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+                result = device.pybladerf_invoke_stream_callback(
+                    global_callbacks[<size_t> dev]['__rx_callback'],
+                    global_callbacks[<size_t> dev]['device'], pystream,
+                    np_buffer, num_samples)
         except BaseException:
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
@@ -2245,7 +2256,8 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
 
         try:
             if global_callbacks[<size_t> dev]['__rx_callback_with_metadata'] is not None:
-                result = global_callbacks[<size_t> dev]['__rx_callback_with_metadata'](
+                result = device.pybladerf_invoke_stream_callback(
+                    global_callbacks[<size_t> dev]['__rx_callback_with_metadata'],
                     global_callbacks[<size_t> dev]['device'], pystream, np_buffer,
                     num_samples, _make_rx_callback_metadata(
                         meta[0].timestamp, meta[0].flags, meta[0].status,
@@ -2253,7 +2265,10 @@ cdef void *__rx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
                         meta[0].rx_epoch_id, meta[0].rx_clipping_flags,
                         int(pystream.layout), num_samples))
             elif global_callbacks[<size_t> dev]['__rx_callback'] is not None:
-                result = global_callbacks[<size_t> dev]['__rx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+                result = device.pybladerf_invoke_stream_callback(
+                    global_callbacks[<size_t> dev]['__rx_callback'],
+                    global_callbacks[<size_t> dev]['device'], pystream,
+                    np_buffer, num_samples)
         except BaseException:
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
@@ -2297,7 +2312,10 @@ cdef void *__tx_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.bladerf_stream
 
         try:
             if global_callbacks[<size_t> dev]['__tx_callback'] is not None:
-                result = global_callbacks[<size_t> dev]['__tx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples, valid_num_samples)
+                result = global_callbacks[<size_t> dev]['device'].pybladerf_invoke_stream_callback(
+                    global_callbacks[<size_t> dev]['__tx_callback'],
+                    global_callbacks[<size_t> dev]['device'], pystream,
+                    np_buffer, num_samples, valid_num_samples)
         except BaseException:
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
@@ -2363,7 +2381,10 @@ cdef void *__tx_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_stream *
 
         try:
             if global_callbacks[<size_t> dev]['__tx_callback'] is not None:
-                result = global_callbacks[<size_t> dev]['__tx_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples, valid_num_samples)
+                result = global_callbacks[<size_t> dev]['device'].pybladerf_invoke_stream_callback(
+                    global_callbacks[<size_t> dev]['__tx_callback'],
+                    global_callbacks[<size_t> dev]['device'], pystream,
+                    np_buffer, num_samples, valid_num_samples)
         except BaseException:
             stream.error_code = PYBLADERF_CALLBACK_ERROR
             return PYBLADERF_STREAM_SHUTDOWN
@@ -2419,7 +2440,10 @@ cdef void __tx_complete_callback_SC16_Q11(cbladerf.bladerf *dev, cbladerf.blader
 
         try:
             if global_callbacks[<size_t> dev]['__tx_complete_callback'] is not None and global_callbacks[<size_t> dev]['tx_complete_enabled']:
-                global_callbacks[<size_t> dev]['__tx_complete_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+                global_callbacks[<size_t> dev]['device'].pybladerf_invoke_stream_callback(
+                    global_callbacks[<size_t> dev]['__tx_complete_callback'],
+                    global_callbacks[<size_t> dev]['device'], pystream,
+                    np_buffer, num_samples)
         except BaseException:
             stream.error_code = PYBLADERF_CALLBACK_ERROR
 
@@ -2450,7 +2474,10 @@ cdef void __tx_complete_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_
 
         try:
             if global_callbacks[<size_t> dev]['__tx_complete_callback'] is not None and global_callbacks[<size_t> dev]['tx_complete_enabled']:
-                global_callbacks[<size_t> dev]['__tx_complete_callback'](global_callbacks[<size_t> dev]['device'], pystream, np_buffer, num_samples)
+                global_callbacks[<size_t> dev]['device'].pybladerf_invoke_stream_callback(
+                    global_callbacks[<size_t> dev]['__tx_complete_callback'],
+                    global_callbacks[<size_t> dev]['device'], pystream,
+                    np_buffer, num_samples)
         except BaseException:
             stream.error_code = PYBLADERF_CALLBACK_ERROR
 
@@ -2479,6 +2506,7 @@ cdef class PyBladerfDevice:
         self.__rf_event_closing = False
         self.__rf_event_poll_stop = None
         self.__rf_event_poll_thread = None
+        self.__stream_callback_thread_ids = set()
 
     def __dealloc__(self):
         global global_callbacks
@@ -2519,6 +2547,9 @@ cdef class PyBladerfDevice:
     def pybladerf_close(self) -> None:
         global global_callbacks
 
+        _reject_stream_callback_close(
+            self.__stream_callback_thread_ids, threading.get_ident())
+
         # A callback runs on the poller thread while the dispatcher owns its
         # lock. Closing there would destroy the native handle underneath the
         # active dispatch and bypass the normal poller join.
@@ -2554,6 +2585,17 @@ cdef class PyBladerfDevice:
                     cbladerf.bladerf_close(self.__bladerf_device)
                     self.__bladerf_device = NULL
                 self.__rf_event_callbacks.clear()
+
+    def pybladerf_invoke_stream_callback(self, callback, *args):
+        """Track native callback context so forbidden teardown fails clearly."""
+        thread_id = threading.get_ident()
+        was_active = thread_id in self.__stream_callback_thread_ids
+        self.__stream_callback_thread_ids.add(thread_id)
+        try:
+            return callback(*args)
+        finally:
+            if not was_active:
+                self.__stream_callback_thread_ids.discard(thread_id)
 
     def pybladerf_get_devinfo(self) -> pybladerf_devinfo:
         cdef pybladerf_devinfo info = pybladerf_devinfo()
@@ -2647,9 +2689,9 @@ cdef class PyBladerfDevice:
         callbacks run without libbladeRF's stream mutex, but still execute on
         the streaming thread: keep observers short, and do not deinitialize
         the active stream or close its device from the callback. The wrapper
-        rejects device close from the RF event poller callback; request stream
-        shutdown via its callback return value and tear it down after the
-        callback has returned.
+        rejects device close from RF event and async stream callbacks; request
+        stream shutdown via its callback return value and tear it down after
+        the callback has returned.
         """
         if not callable(callback):
             raise TypeError('callback must be callable')
