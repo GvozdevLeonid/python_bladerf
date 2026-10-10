@@ -355,9 +355,11 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         return {**timestamp_fields, **channel_fields, **invalid_rx_fields}
     if event_type != cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         # RF event enums can grow independently of this wrapper. An unknown
-        # event must never leave sample validity implicit for an older
-        # consumer.
+        # event may describe either direction. An older consumer cannot
+        # safely keep either direction valid when it cannot classify it.
         return {**timestamp_fields, **channel_fields, **invalid_rx_fields,
+                'tx_link_valid': False,
+                'affected_tx_channels': ['TX1', 'TX2'],
                 'event_type_unknown': True}
     reasons = {
         RF_WITHHELD_EPOCH_UNCERTIFIED: 'epoch_uncertified',

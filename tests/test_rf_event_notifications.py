@@ -634,6 +634,8 @@ def test_native_rx_integrity_events_explicitly_mark_iq_invalid():
     assert _rf_event_validity_fields(
         0x7fffffff, RF_EVENT_F_FPGA_TIMESTAMP_VALID) == {
             **RX_INVALID_FIELDS,
+            "tx_link_valid": False,
+            "affected_tx_channels": ["TX1", "TX2"],
             "event_type_unknown": True,
             "fpga_timestamp_valid": True,
         }
