@@ -66,7 +66,12 @@ if [[ -z "$version_major" || -z "$version_minor" || -z "$version_patch" ]]; then
 fi
 dirty_suffix=""
 if ! git -C "$bladerf_root" diff-index --quiet HEAD --; then
-    dirty_suffix="-dirty"
+    dirty_hash="$(git -C "$bladerf_root" diff --binary HEAD -- | sha256sum | cut -c1-12)"
+    if [[ -z "$dirty_hash" ]]; then
+        echo "unable to fingerprint dirty bladeRF source tree" >&2
+        exit 5
+    fi
+    dirty_suffix="-dirty-$dirty_hash"
 fi
 expected_version="$version_major.$version_minor.$version_patch"
 expected_version+="-git-$bladerf_commit$dirty_suffix"
