@@ -3186,7 +3186,11 @@ cdef class PyBladerfDevice:
             return
 
         async_data = <pybladerf_async_data*> c_stream.user_data
-        cbladerf.bladerf_deinit_stream(c_stream)
+        # Native teardown may wait for callbacks to finish. They need the GIL
+        # to return from Python, so waiting here with the GIL held deadlocks a
+        # concurrent stream thread.
+        with nogil:
+            cbladerf.bladerf_deinit_stream(c_stream)
         # libbladeRF owns its stream buffers, but user_data belongs to this
         # wrapper. Release it only after native deinit has joined callbacks.
         free(async_data)
