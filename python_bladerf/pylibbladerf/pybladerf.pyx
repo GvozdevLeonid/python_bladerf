@@ -265,6 +265,10 @@ def _rf_event_validity_fields(event_type: int, flags: int,
         return {'tx_frequency_valid': True,
                 'affected_tx_channels': ['TX1', 'TX2'],
                 **tx_epoch_fields}
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID:
+        return {'tx_frequency_valid': False,
+                'affected_tx_channels': ['TX1', 'TX2'],
+                **tx_epoch_fields}
     if event_type in (
             cbladerf.BLADERF_RF_EVT_TX_LINK_FAULT,
             cbladerf.BLADERF_RF_EVT_TX_TRANSPORT_ERROR):
@@ -668,6 +672,8 @@ def _rf_event_name(event_type: int) -> str:
         return 'tx_retune_completion_lost'
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID:
         return 'tx_retune_valid'
+    if event_type == cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID:
+        return 'tx_frequency_invalid'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         return 'rx_data_withheld'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED:
@@ -2291,7 +2297,8 @@ cdef class PyBladerfDevice:
                     if event.event_type in (
                         cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
                         cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
+                        cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID) else None),
                 'readback_tx_lo_hz': (event.readback_rx_lo_hz
                     if event.event_type in (
                         cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
@@ -2500,7 +2507,8 @@ cdef class PyBladerfDevice:
                 if final_event.event_type in (
                     cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
                     cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+                    cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
+                    cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID) else None),
             'readback_tx_lo_hz': (final_event.readback_rx_lo_hz
                 if final_event.event_type in (
                     cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
@@ -2551,7 +2559,8 @@ cdef class PyBladerfDevice:
                     if event.event_type in (
                         cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING,
                         cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
-                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID) else None),
+                        cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
+                        cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID) else None),
                 'readback_tx_lo_hz': (event.readback_rx_lo_hz
                     if event.event_type in (
                         cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,

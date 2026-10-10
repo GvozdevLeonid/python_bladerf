@@ -717,6 +717,7 @@ def test_lo_pll_calibration_and_nios_intermediate_events_are_invalid():
     (43, "tx_retune_applied"),
     (44, "tx_retune_completion_lost"),
     (45, "tx_retune_valid"),
+    (46, "tx_frequency_invalid"),
 ])
 def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_name):
     assert _rf_event_name(event_type) == event_name
@@ -726,7 +727,7 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
     assert "affected_rx_channels" not in fields
     assert fields["affected_tx_channels"] == ["TX1", "TX2"]
     assert fields["tx_epoch_id"] == 37
-    if event_type not in (39, 40, 41, 42, 43, 44, 45):
+    if event_type not in (39, 40, 41, 42, 43, 44, 45, 46):
         assert fields["tx_link_valid"] is (event_type in (30, 36))
     if event_type == 30:
         assert fields["tx_rfic_state_valid"] is False
@@ -739,7 +740,7 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
         assert "tx_rfic_state_valid" not in fields
         assert fields["tx_valid"] is False
         assert fields["tx_retune_failure_count"] == 0x12345678
-    if event_type in (42, 44):
+    if event_type in (42, 44, 46):
         assert fields["tx_frequency_valid"] is False
         assert "tx_valid" not in fields
     if event_type == 43:
@@ -758,7 +759,7 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
     elif event_type == 39:
         assert fields["tx_rfic_state_valid"] is True
         assert "tx_valid" not in fields
-    elif event_type in (42, 43, 44, 45):
+    elif event_type in (42, 43, 44, 45, 46):
         assert "tx_rfic_state_valid" not in fields
         assert "tx_valid" not in fields
     elif event_type == 41:
@@ -779,6 +780,7 @@ def test_tx_underrun_preserves_full_cumulative_counter():
 def test_tx_retune_frequency_validity_requires_rf_lock_confirmation():
     assert _rf_event_validity_fields(43, 0)["tx_frequency_valid"] is False
     assert _rf_event_validity_fields(45, 0)["tx_frequency_valid"] is True
+    assert _rf_event_validity_fields(46, 0)["tx_frequency_valid"] is False
 
 
 def test_rx_data_withheld_does_not_revoke_tx_validity():
