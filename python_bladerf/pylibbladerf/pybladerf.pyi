@@ -97,7 +97,7 @@ PYBLADERF_RETUNE_NOW: int
 PYBLADERF_META_STATUS_OVERRUN: int
 '''This indicates that either the host (more likely) or the FPGA is not keeping up with the incoming samples.'''
 PYBLADERF_META_STATUS_UNDERRUN: int
-'''A sample underrun has occurred. This generally only occurs on the TX channel when the FPGA is starved of samples.'''
+'''A sample underrun has occurred. On bladeRF 2, sync RX maps the FPGA TX FIFO underflow indication to this status; it does not mean RX samples were lost.'''
 PYBLADERF_META_FLAG_TX_BURST_START: int
 '''
 Mark the associated buffer as the start of a burst transmission.
@@ -138,7 +138,7 @@ In some applications where a transmitter is constantly transmitting with extreme
 PYBLADERF_META_FLAG_RX_NOW: int
 '''This flag indicates that calls to bladerf_sync_rx should return any available samples, rather than wait until the timestamp indicated in the pybladerf_metadata timestamp field.'''
 PYBLADERF_META_FLAG_RX_HW_UNDERFLOW: int
-'''This flag is asserted in bladerf_metadata.status by the hardware when an underflow is detected in the sample buffering system on the device.'''
+'''Raw FPGA RX metadata flag for TX sample FIFO underflow. In sync RX metadata.status, this indication is translated to PYBLADERF_META_STATUS_UNDERRUN; check that status constant rather than this raw flag.'''
 PYBLADERF_META_FLAG_RX_HW_MINIEXP1: int
 '''This flag is asserted in bladerf_metadata.status by the hardware if mini expansion IO pin 1 is asserted.'''
 PYBLADERF_META_FLAG_RX_HW_MINIEXP2: int
