@@ -17,6 +17,49 @@ if [[ ! -f "$include_dir/libbladeRF.h" || ! -f "$library_file" ]]; then
     exit 2
 fi
 
+# Version.cmake fingerprints staged/modified tracked files. Git's default
+# dirty check does not include untracked files, so a newly added C/NIOS/FPGA
+# source could affect an incremental build without changing the version used
+# below to identify libbladeRF. The release test must not accept that ambiguous
+# source snapshot. Ignore generated build/output directories by asking git
+# only about source roots, and apply the same guard to the nested active no-OS
+# checkout.
+is_build_source_path() {
+    case "$1" in
+        *.c|*.cc|*.cpp|*.cxx|*.h|*.hh|*.hpp|*.hxx|*.s|*.S|*.v|*.sv|*.vhd|*.vhdl|\
+        *.qip|*.qsf|*.qsys|*.tcl|*.cmake|*.mk|*.py|*.sh|*.xml|CMakeLists.txt|Makefile|*/Makefile)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+untracked_source_paths="$(git -C "$bladerf_root" ls-files --others --exclude-standard -- \
+    host/cmake host/libraries/libbladeRF host/common fpga_common \
+    firmware firmware_common hdl/fpga/ip hdl/fpga/platforms \
+    thirdparty/analogdevicesinc/no-OS_local | while IFS= read -r source_path; do
+        if is_build_source_path "$source_path"; then
+            printf '%s\n' "$source_path"
+        fi
+    done)"
+nios_no_os_root="$bladerf_root/thirdparty/analogdevicesinc/no-OS"
+if [[ -d "$nios_no_os_root/.git" || -f "$nios_no_os_root/.git" ]]; then
+    no_os_untracked_paths="$(git -C "$nios_no_os_root" ls-files --others --exclude-standard | while IFS= read -r source_path; do
+        if is_build_source_path "$source_path"; then
+            printf 'thirdparty/analogdevicesinc/no-OS/%s\n' "$source_path"
+        fi
+    done)"
+    untracked_source_paths+="${untracked_source_paths:+$'\n'}$no_os_untracked_paths"
+fi
+if [[ -n "$untracked_source_paths" ]]; then
+    echo "untracked build sources make the libbladeRF revision ambiguous:" >&2
+    printf '  %s\n' "$untracked_source_paths" >&2
+    echo "commit or remove these source files before running release qualification" >&2
+    exit 6
+fi
+
 export PYTHONPATH="$repo_root${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHON_BLADERF_CFLAGS="-I$include_dir"
 export PYTHON_BLADERF_LDFLAGS="-L$library_dir -lbladeRF -Wl,-rpath,$library_dir"
