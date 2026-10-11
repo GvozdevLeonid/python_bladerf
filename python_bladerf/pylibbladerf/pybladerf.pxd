@@ -116,8 +116,11 @@ cdef class PyBladerfDevice:
     cdef bint __rx_delivery_revoked
     cdef object __rx_delivery_epoch
     cdef bint __rx_dispatch_rejected_iq
+    cdef bint __rx_event_dispatch_deferred
     cdef object __rf_event_dispatch_lock
     cdef object __rf_event_lifecycle_lock
+    cdef object __rf_event_dispatch_thread_id
+    cdef object __rx_data_delivery_thread_id
     cdef bint __rf_event_closing
     cdef object __rf_event_poll_stop
     cdef object __rf_event_poll_thread

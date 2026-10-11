@@ -75,6 +75,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     pybladerf_metadata,
     pybladerf_quick_tune,
     pybladerf_rf_switch_config,
+    pybladerf_stream,
     pybladerf_trigger,
     _rf_event_poll_loop,
     _reject_rf_event_poller_close,
@@ -91,6 +92,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _annotate_stale_rx_events,
     _rf_event_name,
     _rf_event_frequency_fields,
+    _rf_event_notifications,
     _rf_event_registration_cursor,
     _rf_event_validity_fields,
     _rf_invalidation_reason,
@@ -109,6 +111,7 @@ import pytest
 
 RX_INVALID_FIELDS = {
     "iq_valid": False,
+    "rx_epoch_valid": False,
     "affected_rx_channels": ["RX1", "RX2"],
 }
 
@@ -1008,7 +1011,7 @@ def test_invalidation_channel_context_is_a_distinct_invalid_event():
 
 
 def test_rx_epoch_invalidation_events_revoke_epoch_certificate():
-    for event_type in (8, 19, 25, 30):
+    for event_type in (8, 19, 25, 28):
         fields = _rf_event_validity_fields(event_type, 0)
         assert fields["iq_valid"] is False
         assert fields["rx_epoch_valid"] is False
@@ -1331,7 +1334,7 @@ def test_tx_events_report_tx_state_without_invalidating_rx(event_type, event_nam
     elif event_type in (42, 43, 44, 46, 47):
         assert fields["tx_rfic_state_valid"] is False
         assert fields["tx_valid"] is False
-    elif event_type in (32, 38):
+    elif event_type in (31, 32, 35, 38):
         assert "tx_rfic_state_valid" not in fields
         assert fields["tx_valid"] is False
     elif event_type == 45:

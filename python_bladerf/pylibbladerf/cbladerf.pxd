@@ -48,6 +48,7 @@ cdef extern from 'bladerf_stream.h' nogil:
 
 cdef extern from 'libbladeRF.h' nogil:
 
+    const int BLADERF_ERR_UNEXPECTED
     const int BLADERF_ERR_MEM
     const int BLADERF_ERR_WOULD_BLOCK
     const int BLADERF_ERR_CALLBACK
