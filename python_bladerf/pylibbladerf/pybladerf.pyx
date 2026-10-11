@@ -371,15 +371,15 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 'tx_retune_failure_count': int(flags),
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_RX_RETUNE_FAILED:
-        return {'rx_retune_failure_count': int(flags),
-                'iq_valid': False,
-                'rx_epoch_valid': False,
-                'affected_rx_channels': ['RX1', 'RX2']}
+        # Queue acceptance already revoked RX validity. This deferred failure
+        # is diagnostic evidence about that queued request; it must not revoke
+        # a later epoch that has since been explicitly certified.
+        return {'rx_retune_failure_count': int(flags)}
     if event_type == cbladerf.BLADERF_RF_EVT_RX_RETUNE_STATUS_UNAVAILABLE:
-        return {'rx_retune_status_available': False,
-                'iq_valid': False,
-                'rx_epoch_valid': False,
-                'affected_rx_channels': ['RX1', 'RX2']}
+        # Failure-counter observability is diagnostic. The queued operation
+        # had already invalidated RX on acceptance, and the native event does
+        # not alter a subsequently certified epoch.
+        return {'rx_retune_status_available': False}
     if event_type == cbladerf.BLADERF_RF_EVT_TX_RETUNE_PENDING:
         return {'tx_valid': False,
                 'tx_rfic_state_valid': False,
@@ -727,7 +727,6 @@ _RX_IQ_REVOKING_EVENTS = {
     'config_accepted', 'rx_data_invalidated', 'rx_epoch_invalid', 'error',
     'rx_stream_overrun', 'rx_data_withheld', 'rx_format_unsupported',
     'rx_layout_unsupported', 'rx_epoch_abort_failed', 'rx_capture_closed',
-    'rx_retune_failed', 'rx_retune_status_unavailable',
     'rf_event_history_incomplete', 'rf_event_history_lost',
     'rf_event_poller_error',
 }
