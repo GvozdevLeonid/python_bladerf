@@ -1,6 +1,7 @@
 import subprocess  # noqa I001
 import sys
 from os import environ, getenv, path
+from pathlib import Path
 from shlex import split as shlex_split
 
 import numpy
@@ -8,6 +9,11 @@ from setuptools import Extension, find_packages, setup
 from setuptools.command.install import install
 from setuptools.command.build_ext import build_ext
 from Cython.Build import cythonize
+from python_bladerf._build_identity import (
+    wrapper_source_identity,
+    wrapper_source_inputs,
+    write_wrapper_build_identity,
+)
 
 INSTALL_REQUIRES = ['Cython>=3.1.0,<3.2.1', 'numpy']
 SETUP_REQUIRES = ['Cython>=3.1.0,<3.2.1', 'numpy']
@@ -191,7 +197,18 @@ LIBBLADERF_HEADER_DEPENDS = [
     for header_name in ('libbladeRF.h', 'bladeRF2.h')
     if path.isfile(path.join(include_dir, header_name))
 ]
-EXTENSION_DEPENDS = [*PXD_DEPENDS, *LIBBLADERF_HEADER_DEPENDS]
+# Each Cython module embeds the same whole-wrapper fingerprint. Make every
+# input an explicit dependency of every extension so incremental builds cannot
+# leave only the changed module carrying the new identity.
+EXTENSION_DEPENDS = [
+    *PXD_DEPENDS,
+    *LIBBLADERF_HEADER_DEPENDS,
+    *[
+        source.relative_to(Path(__file__).resolve().parent).as_posix()
+        for source in wrapper_source_inputs()
+    ],
+    path.join('build', 'wrapper_build_identity.pxi'),
+]
 
 
 class CustomBuildExt(build_ext):
@@ -207,6 +224,8 @@ class CustomBuildExt(build_ext):
         if release_build:
             self.force = True
 
+        source_identity = wrapper_source_identity()
+        write_wrapper_build_identity(source_identity)
         compile_env = {'ANDROID': PLATFORM == 'android'}
         self.distribution.ext_modules = cythonize(  # type: ignore
             self.distribution.ext_modules,

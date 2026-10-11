@@ -2184,6 +2184,10 @@ def pybladerf_library_version() -> pybladerf_version:
     '''Get libbladeRF version information'''
     ...
 
+def pybladerf_wrapper_source_identity() -> str:
+    '''Get the source identity embedded in this compiled wrapper'''
+    ...
+
 def python_bladerf_library_version() -> pybladerf_version:
     '''Get python_bladerf version information '''
     ...

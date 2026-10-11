@@ -39,11 +39,18 @@ import threading
 import weakref
 cimport cython
 
+include "../../build/wrapper_build_identity.pxi"
+
 IF ANDROID:
     from .__android import get_bladerf_device_list
 
 
 cdef dict global_callbacks = {}
+
+
+def pybladerf_wrapper_source_identity() -> str:
+    """Identify the Cython wrapper source inputs embedded at build time."""
+    return WRAPPER_SOURCE_ID
 
 
 def _is_integer_value(value) -> bool:

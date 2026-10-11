@@ -1,5 +1,7 @@
 from python_bladerf import pybladerf
 
+def pybladerf_wrapper_source_identity() -> str: ...
+
 def stop_all() -> None:
     ...
 

@@ -23,6 +23,11 @@
 # distutils: language = c++
 # cython: language_level = 3str
 # cython: freethreading_compatible = True
+include "../../build/wrapper_build_identity.pxi"
+
+def pybladerf_wrapper_source_identity() -> str:
+    return WRAPPER_SOURCE_ID
+
 try:
     from pyfftw.interfaces.numpy_fft import fft, fftshift  # type: ignore
 except ImportError:
