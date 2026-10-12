@@ -61,6 +61,9 @@ from python_bladerf.pylibbladerf.pybladerf import (
     RF_EVENT_F_TRANSITION_RX2,
     RF_EVENT_F_TRANSITION_CHANNEL_VALID,
     RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN,
+    RF_EVENT_F_NIOS_FAILURE_STAGE_VALID,
+    RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT,
+    RF_EVT_NIOS_RETUNE_RESPONSE,
     PYBLADERF_META_STATUS_OVERRUN,
     RF_WITHHELD_DEVICE_LOST,
     RF_WITHHELD_SHORT_TRANSFER,
@@ -95,6 +98,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _rx_delivery_revoked_after_events,
     _annotate_stale_rx_events,
     _rf_event_name,
+    _rf_event_nios_failure_stage,
     _rf_event_dispatch_request,
     _rf_event_completion_failed,
     _require_no_async_streams,
@@ -121,6 +125,16 @@ RX_INVALID_FIELDS = {
     "rx_epoch_valid": False,
     "affected_rx_channels": ["RX1", "RX2"],
 }
+
+
+def test_nios_failure_stage_is_decoded_only_on_tagged_retune_response():
+    assert _rf_event_nios_failure_stage(
+        RF_EVT_NIOS_RETUNE_RESPONSE,
+        RF_EVENT_F_NIOS_FAILURE_STAGE_VALID,
+        RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT) == 'pll_lock_timeout'
+    assert _rf_event_nios_failure_stage(
+        RF_EVT_NIOS_RETUNE_RESPONSE, 0,
+        RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT) is None
 
 
 def test_version_description_keeps_owned_python_bytes_alive():

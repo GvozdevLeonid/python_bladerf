@@ -251,6 +251,11 @@ RF_EVENT_F_TRANSITION_CHANNEL_VALID = (
     cbladerf.BLADERF_RF_EVENT_F_TRANSITION_CHANNEL_VALID)
 RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN = (
     cbladerf.BLADERF_RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN)
+RF_EVENT_F_NIOS_FAILURE_STAGE_VALID = (
+    cbladerf.BLADERF_RF_EVENT_F_NIOS_FAILURE_STAGE_VALID)
+RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT = (
+    cbladerf.BLADERF_RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT)
+RF_EVT_NIOS_RETUNE_RESPONSE = cbladerf.BLADERF_RF_EVT_NIOS_RETUNE_RESPONSE
 RF_INVALIDATE_TUNING_MODE = cbladerf.BLADERF_RF_INVALIDATE_TUNING_MODE
 RF_INVALIDATE_DEVICE_RESET = cbladerf.BLADERF_RF_INVALIDATE_DEVICE_RESET
 RF_INVALIDATE_FPGA_RELOAD = cbladerf.BLADERF_RF_INVALIDATE_FPGA_RELOAD
@@ -1053,6 +1058,30 @@ def _rf_event_name(event_type: int) -> str:
     if event_type == cbladerf.BLADERF_RF_EVT_RX_CAPTURE_CLOSED:
         return 'rx_capture_closed'
     return 'rf_transition'
+
+
+def _rf_event_nios_failure_stage(event_type: int, flags: int,
+                                rfic_status: int):
+    if (event_type != cbladerf.BLADERF_RF_EVT_NIOS_RETUNE_RESPONSE
+            or not (flags &
+                    cbladerf.BLADERF_RF_EVENT_F_NIOS_FAILURE_STAGE_VALID)):
+        return None
+    names = {
+        cbladerf.BLADERF_RF_NIOS_FAILURE_INVALID_REQUEST: 'invalid_request',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_TIMER_READ: 'timer_read',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_QUEUE_FULL: 'queue_full',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_INVALID_TIMESTAMP: 'invalid_timestamp',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_PROFILE_SLOT_BUSY: 'profile_slot_busy',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_PROFILE_LOAD: 'profile_load',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_PEER_FREQUENCY_UNKNOWN: 'peer_frequency_unknown',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_FASTLOCK_SETUP_WRITE: 'fastlock_setup_write',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_PLL_STATUS_READ: 'pll_status_read',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT: 'pll_lock_timeout',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_RF_PORT_SELECT: 'rf_port_select',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_SPDT_SELECT: 'spdt_select',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_LO_READBACK: 'lo_readback',
+    }
+    return names.get(rfic_status, 'unknown')
 
 
 def PYBLADERF_CHANNEL_RX(channel: int) -> int:
@@ -2968,6 +2997,8 @@ cdef class PyBladerfDevice:
                     event.event_type, event.requested_rx_lo_hz,
                     event.readback_rx_lo_hz),
                 'rfic_status': event.rfic_status,
+                'nios_failure_stage': _rf_event_nios_failure_stage(
+                    event.event_type, event.flags, event.rfic_status),
                 'fpga_state': int(event.fpga_state),
                 'event_type': int(event.event_type),
                 'event_name': _rf_event_name(event.event_type),
@@ -3290,6 +3321,9 @@ cdef class PyBladerfDevice:
                 final_event.event_type, final_event.requested_rx_lo_hz,
                 final_event.readback_rx_lo_hz),
             'rfic_status': final_event.rfic_status,
+            'nios_failure_stage': _rf_event_nios_failure_stage(
+                final_event.event_type, final_event.flags,
+                final_event.rfic_status),
             'fpga_state': int(final_event.fpga_state),
             'event_type': int(final_event.event_type),
             'event_name': _rf_event_name(final_event.event_type),
@@ -3345,6 +3379,8 @@ cdef class PyBladerfDevice:
                     event.event_type, event.requested_rx_lo_hz,
                     event.readback_rx_lo_hz),
                 'rfic_status': event.rfic_status,
+                'nios_failure_stage': _rf_event_nios_failure_stage(
+                    event.event_type, event.flags, event.rfic_status),
                 'fpga_state': int(event.fpga_state),
                 'event_type': int(event.event_type),
                 'event_name': _rf_event_name(event.event_type),
