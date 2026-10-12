@@ -112,6 +112,7 @@ cdef class PyBladerfDevice:
     cdef list __rf_event_callback_errors
     cdef uint64_t __rf_event_cursor
     cdef bint __rf_event_dispatching
+    cdef bint __rf_event_dispatch_pending
     cdef bint __rx_data_withheld
     cdef bint __rx_delivery_revoked
     cdef object __rx_delivery_epoch

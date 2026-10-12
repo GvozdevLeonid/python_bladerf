@@ -878,6 +878,11 @@ def _rf_event_registration_cursor(cursor: int, tail_result: dict) -> int:
             else cursor)
 
 
+def _rf_event_dispatch_request(dispatching: bool) -> tuple[bool, bool]:
+    """Return (may_dispatch, pending) for a recursive event-drain request."""
+    return (False, True) if dispatching else (True, False)
+
+
 def _rx_data_withheld_notification() -> dict:
     """Describe an async RX callback where libbladeRF withheld all IQ."""
     return {
@@ -2596,6 +2601,7 @@ cdef class PyBladerfDevice:
         self.__rf_event_callback_errors = []
         self.__rf_event_cursor = 0
         self.__rf_event_dispatching = False
+        self.__rf_event_dispatch_pending = False
         self.__rx_data_withheld = False
         self.__rx_delivery_revoked = False
         self.__rx_delivery_epoch = None
@@ -2936,7 +2942,10 @@ cdef class PyBladerfDevice:
         # The RLock permits callbacks to use wrapper methods that may drain
         # events. Suppress that recursive drain so a newly appended event
         # cannot overtake the remainder of the current batch.
-        if self.__rf_event_dispatching:
+        may_dispatch, pending = _rf_event_dispatch_request(
+            self.__rf_event_dispatching)
+        if not may_dispatch:
+            self.__rf_event_dispatch_pending = pending
             return False
         # If another thread is running user callback code, an API-completion
         # dispatch must not wait behind it. In particular, a blocked callback
@@ -2944,6 +2953,7 @@ cdef class PyBladerfDevice:
         # The poller will drain any events left behind on its next pass.
         if not self.__rf_event_dispatch_lock.acquire(False):
             return False
+        self.__rf_event_dispatch_pending = pending
         self.__rf_event_dispatching = True
         self.__rf_event_dispatch_thread_id = threading.get_ident()
         callback_errors_before = len(self.__rf_event_callback_errors)
@@ -2980,7 +2990,8 @@ cdef class PyBladerfDevice:
             self.__rf_event_dispatch_thread_id = None
             self.__rf_event_dispatching = False
             self.__rf_event_dispatch_lock.release()
-        return len(self.__rf_event_callback_errors) == callback_errors_before
+        return (len(self.__rf_event_callback_errors) == callback_errors_before and
+                not self.__rf_event_dispatch_pending)
 
     def pybladerf_rx_delivery_revoked(self) -> bool:
         return bool(self.__rf_event_callbacks and

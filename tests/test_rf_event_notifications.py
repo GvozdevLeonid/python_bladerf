@@ -91,6 +91,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _rx_delivery_revoked_after_events,
     _annotate_stale_rx_events,
     _rf_event_name,
+    _rf_event_dispatch_request,
     _rf_event_frequency_fields,
     _rf_event_notifications,
     _rf_event_registration_cursor,
@@ -784,6 +785,25 @@ def test_async_rx_delivery_rechecks_and_releases_on_pending_invalidation():
 
     assert admitted is False
     assert withheld == [True]
+    assert lock.acquire(blocking=False)
+    lock.release()
+
+
+def test_reentrant_event_drain_marks_invalidation_pending_and_rejects_iq():
+    may_dispatch, pending = _rf_event_dispatch_request(dispatching=True)
+    assert may_dispatch is False
+    assert pending is True
+
+    lock = threading.RLock()
+    deferred = []
+    withheld = []
+    admitted = _begin_rx_data_delivery(
+        lock, lambda: may_dispatch, lambda: deferred.append(True),
+        lambda: None, lambda: False, lambda: withheld.append(True))
+
+    assert admitted is False
+    assert deferred == [True]
+    assert withheld == []
     assert lock.acquire(blocking=False)
     lock.release()
 
