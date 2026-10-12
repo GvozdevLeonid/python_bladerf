@@ -728,15 +728,16 @@ def _deliver_rf_event(callbacks, callback_errors, event) -> None:
 
 def _dispatch_rf_event_batch(callbacks, callback_errors, result,
                              previous_cursor: int) -> list:
+    incomplete_reason = result.get('incomplete_reason') or 'overrun'
     if not result['history_complete']:
         callback_errors.append(
             {'error': 'RF event history incomplete',
              'history_complete': False,
-             'incomplete_reason': result.get('incomplete_reason', 'overrun')})
+             'incomplete_reason': incomplete_reason})
     notifications = _rf_event_notifications(
         result['events'], result['history_complete'], previous_cursor,
         result['next_sequence'],
-        result.get('incomplete_reason', 'overrun'))
+        incomplete_reason)
     for event in notifications:
         _deliver_rf_event(callbacks, callback_errors, event)
     return notifications
@@ -900,6 +901,12 @@ def _rf_event_registration_cursor(cursor: int, tail_result: dict) -> int:
 def _rf_event_dispatch_request(dispatching: bool) -> tuple[bool, bool]:
     """Return (may_dispatch, pending) for a recursive event-drain request."""
     return (False, True) if dispatching else (True, False)
+
+
+def _rf_event_completion_failed(error_generation_before: int,
+                               error_generation_after: int) -> bool:
+    """A busy concurrent dispatcher is pending, not a failed API result."""
+    return error_generation_after != error_generation_before
 
 
 def _rx_data_withheld_notification() -> dict:
@@ -3235,16 +3242,20 @@ cdef class PyBladerfDevice:
         wait). Повертає останню подію як dict (host_monotonic_ns,
         fpga_state, event_type, error_code, etc)."""
         cdef cbladerf.bladerf_rf_event final_event
+        cdef unsigned int callback_errors_before
 
         transaction_id = self.__validate_uint32(
             transaction_id, 'transaction_id', True)
         timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms', True)
+        callback_errors_before = self.__rf_event_callback_errors.generation
         result = cbladerf.bladerf_rx_transition_wait(
             self.__bladerf_device, transaction_id, &final_event, timeout_ms)
-        events_dispatched = self.pybladerf_dispatch_rf_events()
-        if result == 0 and not events_dispatched:
+        self.pybladerf_dispatch_rf_events()
+        if result == 0 and _rf_event_completion_failed(
+                callback_errors_before,
+                self.__rf_event_callback_errors.generation):
             raise_error(
-                'pybladerf_rx_transition_wait() RF events pending',
+                'pybladerf_rx_transition_wait() RF event callback failed',
                 cbladerf.BLADERF_ERR_UNEXPECTED)
         raise_error('pybladerf_rx_transition_wait()', result)
 

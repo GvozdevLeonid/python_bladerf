@@ -93,6 +93,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _annotate_stale_rx_events,
     _rf_event_name,
     _rf_event_dispatch_request,
+    _rf_event_completion_failed,
     _require_no_async_streams,
     _rf_event_frequency_fields,
     _rf_event_notifications,
@@ -133,6 +134,11 @@ def test_transition_close_status_maps_to_explicit_python_exception():
     with pytest.raises(PYBLADERF_ERR_ABORTED) as exc_info:
         raise_error("bladerf_rx_transition_wait()", -21)
     assert exc_info.value.code == -21
+
+
+def test_transition_wait_distinguishes_pending_dispatch_from_callback_failure():
+    assert not _rf_event_completion_failed(7, 7)
+    assert _rf_event_completion_failed(7, 8)
 
 
 def test_device_close_is_rejected_from_stream_callback_context():
@@ -488,6 +494,21 @@ def test_dispatch_reports_page_capacity_without_claiming_ring_overrun():
     assert notifications[0]["incomplete_reason"] == "page_capacity"
     assert notifications[0]["iq_valid"] is False
     assert received == notifications
+
+
+def test_dispatch_accepts_null_reason_for_complete_native_history():
+    event = {"event_name": "rx_epoch_valid", "iq_valid": True}
+    received = []
+    errors = []
+    notifications = _dispatch_rf_event_batch(
+        [received.append], errors,
+        {"events": [event], "history_complete": True,
+         "next_sequence": 1, "incomplete_reason": None},
+        previous_cursor=0)
+
+    assert notifications == [event]
+    assert received == [event]
+    assert errors == []
 
 
 def test_history_loss_taints_events_returned_from_native_history_query():
