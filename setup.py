@@ -51,8 +51,8 @@ def _runtime_path_flags(flags: str) -> list[str]:
     return runtime_path_flags
 
 
-def _library_search_flags(flags: str) -> list[str]:
-    """Return linker search-directory options while preserving their order."""
+def _library_search_flags(flags: str) -> str:
+    """Return quoted linker search options while preserving their order."""
     tokens = shlex_split(flags)
     search_flags = []
     i = 0
@@ -65,7 +65,7 @@ def _library_search_flags(flags: str) -> list[str]:
         if token.startswith('-L') and len(token) > 2:
             search_flags.append(token)
         i += 1
-    return search_flags
+    return ' '.join(shlex_quote(flag) for flag in search_flags)
 
 PLATFORM = sys.platform
 
@@ -213,7 +213,7 @@ if PLATFORM != 'android':
     # after the extension objects to remain safe with --as-needed.
     selected_library_dirs = _library_search_flags(new_ldflags)
     environ['LDFLAGS'] = ' '.join(
-        [*selected_library_dirs, ldflags]).strip()
+        flag for flag in (selected_library_dirs, ldflags) if flag).strip()
 
 else:
     libbladerf_h_paths = [environ.get('PYTHON_BLADERF_LIBBLADERF_H_PATH', '')]

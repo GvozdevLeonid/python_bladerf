@@ -2,6 +2,7 @@ import ast
 import os
 from pathlib import Path
 import runpy
+import shlex
 import subprocess
 import sys
 
@@ -180,6 +181,20 @@ def test_selected_header_path_preserves_default_cxx_flags(monkeypatch):
     assert 'CXXFLAGS' not in os.environ
     assert os.environ['CPPFLAGS'].startswith(
         '-iquote /tmp/selected-include -I/tmp/selected-include ')
+
+
+def test_selected_library_search_path_preserves_spaces(tmp_path, monkeypatch):
+    monkeypatch.setattr(setuptools, 'setup', lambda **kwargs: None)
+    monkeypatch.setenv('PYTHON_BLADERF_RELEASE_BUILD', '1')
+    monkeypatch.setenv('PYTHON_BLADERF_CFLAGS', '-I/tmp/selected-include')
+    monkeypatch.setenv(
+        'PYTHON_BLADERF_LDFLAGS', f'-L "{tmp_path}" -lbladeRF')
+    monkeypatch.setenv('LDFLAGS', '-L/tmp/old-lib')
+
+    runpy.run_path(str(REPO_ROOT / 'setup.py'), run_name='library_path_probe')
+
+    assert shlex.split(os.environ['LDFLAGS'])[:3] == [
+        '-L', str(tmp_path), '-L/tmp/old-lib']
 
 
 @pytest.mark.parametrize(
