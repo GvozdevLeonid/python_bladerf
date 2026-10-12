@@ -1,10 +1,12 @@
 import ast
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 
 import pytest
+import setuptools
 
 from python_bladerf._build_identity import wrapper_source_identity
 
@@ -86,6 +88,47 @@ def test_setup_embeds_identity_for_selected_libbladerf_headers():
         and node.args[0].func.id == 'tuple'
         for node in identity_calls
     )
+
+
+def test_selected_libbladerf_paths_precede_ambient_paths(monkeypatch):
+    # Distutils places CFLAGS/CXXFLAGS before Extension.include_dirs and
+    # LDFLAGS before extra_link_args. The selected library paths therefore
+    # have to lead inherited flags or an old system install can win.
+    monkeypatch.setattr(setuptools, 'setup', lambda **kwargs: None)
+    monkeypatch.setenv('PYTHON_BLADERF_RELEASE_BUILD', '1')
+    monkeypatch.setenv('PYTHON_BLADERF_CFLAGS', '-I/tmp/selected-include')
+    monkeypatch.setenv(
+        'PYTHON_BLADERF_LDFLAGS', '-L/tmp/selected-lib -lbladeRF')
+    monkeypatch.setenv('CFLAGS', '-I/tmp/old-c-header -O2')
+    monkeypatch.setenv('CXXFLAGS', '-I/tmp/old-cxx-header -g')
+    monkeypatch.setenv('LDFLAGS', '-L/tmp/old-lib')
+
+    runpy.run_path(str(REPO_ROOT / 'setup.py'), run_name='release_config_probe')
+
+    assert os.environ['CFLAGS'].startswith('-I/tmp/selected-include ')
+    assert os.environ['CXXFLAGS'].startswith('-I/tmp/selected-include ')
+    assert os.environ['CPPFLAGS'].startswith('-I/tmp/selected-include ')
+    assert os.environ['LDFLAGS'].startswith('-L/tmp/selected-lib ')
+
+
+def test_selected_header_path_preserves_default_cxx_flags(monkeypatch):
+    monkeypatch.setattr(setuptools, 'setup', lambda **kwargs: None)
+    monkeypatch.setenv('PYTHON_BLADERF_RELEASE_BUILD', '1')
+    monkeypatch.setenv('PYTHON_BLADERF_CFLAGS', '-I/tmp/selected-include')
+    monkeypatch.setenv(
+        'PYTHON_BLADERF_LDFLAGS', '-L/tmp/selected-lib -lbladeRF')
+    monkeypatch.setenv('CFLAGS', '-O2')
+    monkeypatch.delenv('CXXFLAGS', raising=False)
+    monkeypatch.setenv('CPPFLAGS', '-I/tmp/old-cpp-header')
+    monkeypatch.delenv('LDFLAGS', raising=False)
+
+    runpy.run_path(str(REPO_ROOT / 'setup.py'), run_name='release_config_probe')
+
+    # Leaving CXXFLAGS unset lets distutils retain Python's configured C++
+    # defaults; CPPFLAGS still places the selected header ahead of inherited
+    # preprocessor include paths.
+    assert 'CXXFLAGS' not in os.environ
+    assert os.environ['CPPFLAGS'].startswith('-I/tmp/selected-include ')
 
 
 @pytest.mark.parametrize(

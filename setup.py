@@ -48,6 +48,23 @@ def _runtime_path_flags(flags: str) -> list[str]:
                 break
     return runtime_path_flags
 
+
+def _library_search_flags(flags: str) -> list[str]:
+    """Return linker search-directory options while preserving their order."""
+    tokens = shlex_split(flags)
+    search_flags = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token == '-L' and i + 1 < len(tokens):
+            search_flags.extend((token, tokens[i + 1]))
+            i += 2
+            continue
+        if token.startswith('-L') and len(token) > 2:
+            search_flags.append(token)
+        i += 1
+    return search_flags
+
 PLATFORM = sys.platform
 
 if getenv('LIBLINK'):
@@ -68,6 +85,8 @@ if PLATFORM != 'android':
             )
 
     cflags = environ.get('CFLAGS', '')
+    cxxflags = environ.get('CXXFLAGS')
+    cppflags = environ.get('CPPFLAGS', '')
     ldflags = environ.get('LDFLAGS', '')
     new_cflags = ''
     new_ldflags = ''
@@ -174,8 +193,22 @@ if PLATFORM != 'android':
         environ['CL'] = f'/I"{include_path}"'
         environ['LINK'] = f'/LIBPATH:"{lib_path}" bladeRF.lib'
 
-    environ['CFLAGS'] = f'{cflags} {new_cflags}'.strip()
-    environ['LDFLAGS'] = ldflags
+    # Selected bladeRF headers must precede inherited compiler flags. GCC
+    # searches -I directories in command-line order, and distutils puts
+    # CFLAGS/CXXFLAGS before Extension.include_dirs. Appending the selected
+    # path here allowed a stale system include path to win silently.
+    environ['CFLAGS'] = f'{new_cflags} {cflags}'.strip()
+    if cxxflags is not None:
+        environ['CXXFLAGS'] = f'{new_cflags} {cxxflags}'.strip()
+    environ['CPPFLAGS'] = f'{new_cflags} {cppflags}'.strip()
+
+    # LDFLAGS are part of the linker command, before extra_link_args. Put the
+    # selected library directory first so an inherited -L path cannot bind
+    # the wrapper to a different libbladeRF. Keep -lbladeRF in extra_link_args
+    # after the extension objects to remain safe with --as-needed.
+    selected_library_dirs = _library_search_flags(new_ldflags)
+    environ['LDFLAGS'] = ' '.join(
+        [*selected_library_dirs, ldflags]).strip()
 
 else:
     libbladerf_h_paths = [environ.get('PYTHON_BLADERF_LIBBLADERF_H_PATH', '')]
