@@ -109,7 +109,7 @@ cdef class PyBladerfDevice:
     cdef set __sync_torn_down
     cdef bint __auto_reconfig
     cdef list __rf_event_callbacks
-    cdef list __rf_event_callback_errors
+    cdef object __rf_event_callback_errors
     cdef list __async_streams
     cdef unsigned int __stream_creations_active
     cdef uint64_t __rf_event_cursor
