@@ -2887,10 +2887,14 @@ cdef class PyBladerfDevice:
             self.__rf_event_callbacks.remove(callback)
 
     def pybladerf_get_rf_event_callback_errors(self, clear: bool = False) -> list:
-        errors = list(self.__rf_event_callback_errors)
-        if clear:
-            self.__rf_event_callback_errors.clear()
-        return errors
+        # Callback and poller failures are appended while holding this lock.
+        # Snapshot and clear atomically so a concurrent failure cannot be
+        # erased after it was omitted from the returned diagnostic batch.
+        with self.__rf_event_dispatch_lock:
+            errors = list(self.__rf_event_callback_errors)
+            if clear:
+                self.__rf_event_callback_errors.clear()
+            return errors
 
     def _record_rf_event_poller_error(self, exc) -> None:
         with self.__rf_event_dispatch_lock:
