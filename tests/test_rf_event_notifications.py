@@ -85,6 +85,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _reject_rf_event_callback_close,
     _reject_rf_event_callback_deinit,
     _start_rf_event_poller,
+    _remove_last_rf_event_callback,
     _begin_rx_data_delivery,
     _dispatch_rf_event_batch,
     pybladerf_log_set_verbosity,
@@ -911,6 +912,16 @@ def test_poller_start_failure_invokes_fail_closed_handler():
         _start_rf_event_poller(FailedStart(), failures.append)
     assert len(failures) == 1
     assert isinstance(failures[0], RuntimeError)
+
+
+def test_failed_poller_start_rolls_back_only_its_callback_registration():
+    first = lambda: None
+    second = lambda: None
+    callbacks = [first, second, first]
+
+    assert _remove_last_rf_event_callback(callbacks, first)
+    assert callbacks == [first, second]
+    assert not _remove_last_rf_event_callback(callbacks, object())
 
 
 @pytest.mark.parametrize("failure", [

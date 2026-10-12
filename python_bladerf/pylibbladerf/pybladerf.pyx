@@ -138,6 +138,15 @@ def _start_rf_event_poller(poller, on_failure) -> None:
         raise
 
 
+def _remove_last_rf_event_callback(callbacks, callback) -> bool:
+    """Roll back the exact registration whose poller failed to start."""
+    for index in range(len(callbacks) - 1, -1, -1):
+        if callbacks[index] is callback:
+            del callbacks[index]
+            return True
+    return False
+
+
 def _require_no_async_streams(stream_count: int,
                               creations_active: int) -> None:
     if stream_count != 0 or creations_active != 0:
@@ -2880,15 +2889,24 @@ cdef class PyBladerfDevice:
                     )
                     self.__rf_event_poll_stop = stop_event
                     self.__rf_event_poll_thread = poller
-                    try:
-                        _start_rf_event_poller(
-                            poller, self._record_rf_event_poller_error)
-                    except RuntimeError:
-                        # Thread creation is part of the event-delivery
-                        # contract. Do not leave a registered observer paired
-                        # with a non-started thread and an open RX fence.
+
+                    def poller_start_failed(exc):
+                        # Undo this registration before notifying existing
+                        # observers. A reentrant callback may register again;
+                        # it must see no half-started poller or stale observer.
                         self.__rf_event_poll_stop = None
                         self.__rf_event_poll_thread = None
+                        _remove_last_rf_event_callback(
+                            self.__rf_event_callbacks, callback)
+                        self._record_rf_event_poller_error(exc)
+
+                    try:
+                        _start_rf_event_poller(
+                            poller, poller_start_failed)
+                    except RuntimeError:
+                        # Thread creation is part of the event-delivery
+                        # contract; the failure handler has rolled back the
+                        # registration and closed the RX delivery fence.
                         raise
 
     def pybladerf_remove_rf_event_callback(self, callback) -> None:
