@@ -33,6 +33,8 @@ from python_bladerf.pylibbladerf.pybladerf import (
     RF_STREAM_STATUS_SYNC_RX_RING_FULL,
     RF_STREAM_STATUS_SYNC_RX_REORDER,
     RF_STREAM_STATUS_SYNC_RX_SEQUENCE_TRACKER,
+    RF_EVENT_F_RX_CLIPPING_RX1,
+    RF_EVENT_F_RX_CLIPPING_RX2,
     RF_INVALIDATE_CLOCK,
     RF_INVALIDATE_CORRECTION,
     RF_INVALIDATE_DEVICE_RESET,
@@ -1188,17 +1190,21 @@ def test_native_rx_integrity_events_explicitly_mark_iq_invalid():
     assert _rf_event_validity_fields(25, 0) == RX_INVALID_FIELDS
     assert _rf_event_validity_fields(26, 0) == RX_INVALID_FIELDS
     assert _rf_event_name(26) == "rx_layout_unsupported"
-    assert _rf_event_validity_fields(29, (1 << 31) | 0x1) == {
+    assert _rf_event_validity_fields(
+        29, (1 << 31) | RF_EVENT_F_RX_CLIPPING_RX1) == {
         "fpga_timestamp_valid": True,
         "adc_clipped_channels": ["RX1"], "iq_quality_degraded": True,
         "iq_valid": True, "rx_epoch_valid": True,
     }
-    assert _rf_event_validity_fields(29, (1 << 31) | 0x2) == {
+    assert _rf_event_validity_fields(
+        29, (1 << 31) | RF_EVENT_F_RX_CLIPPING_RX2) == {
         "fpga_timestamp_valid": True,
         "adc_clipped_channels": ["RX2"], "iq_quality_degraded": True,
         "iq_valid": True, "rx_epoch_valid": True,
     }
-    assert _rf_event_validity_fields(29, (1 << 31) | 0x3) == {
+    assert _rf_event_validity_fields(
+        29, (1 << 31) | RF_EVENT_F_RX_CLIPPING_RX1 |
+        RF_EVENT_F_RX_CLIPPING_RX2) == {
         "fpga_timestamp_valid": True,
         "adc_clipped_channels": ["RX1", "RX2"],
         "iq_quality_degraded": True, "iq_valid": True,

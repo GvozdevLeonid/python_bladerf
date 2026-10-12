@@ -234,6 +234,8 @@ RF_WITHHELD_RX_CHANNEL_SELECTION = (
     cbladerf.BLADERF_RF_WITHHELD_RX_CHANNEL_SELECTION)
 RF_EVENT_F_FPGA_TIMESTAMP_VALID = (
     cbladerf.BLADERF_RF_EVENT_F_FPGA_TIMESTAMP_VALID)
+RF_EVENT_F_RX_CLIPPING_RX1 = cbladerf.BLADERF_RF_EVENT_F_RX_CLIPPING_RX1
+RF_EVENT_F_RX_CLIPPING_RX2 = cbladerf.BLADERF_RF_EVENT_F_RX_CLIPPING_RX2
 RF_EVENT_F_RX_X2_LAYOUT = cbladerf.BLADERF_RF_EVENT_F_RX_X2_LAYOUT
 RF_EVENT_F_TRANSITION_RX2 = cbladerf.BLADERF_RF_EVENT_F_TRANSITION_RX2
 RF_EVENT_F_TRANSITION_CHANNEL_VALID = (
@@ -496,9 +498,9 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 'rx_capture_closed': True}
     if event_type == cbladerf.BLADERF_RF_EVT_RX_ADC_CLIPPING:
         clipped = []
-        if flags & 0x1:
+        if flags & RF_EVENT_F_RX_CLIPPING_RX1:
             clipped.append('RX1')
-        if flags & 0x2:
+        if flags & RF_EVENT_F_RX_CLIPPING_RX2:
             clipped.append('RX2')
         return {**timestamp_fields, 'adc_clipped_channels': clipped,
                 'iq_quality_degraded': True, 'iq_valid': True,
