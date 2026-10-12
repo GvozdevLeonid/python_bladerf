@@ -138,6 +138,13 @@ def _start_rf_event_poller(poller, on_failure) -> None:
         raise
 
 
+def _require_no_async_streams(stream_count: int,
+                              creations_active: int) -> None:
+    if stream_count != 0 or creations_active != 0:
+        raise RuntimeError(
+            'deinitialize all async RX/TX streams before closing the device')
+
+
 def _begin_rx_data_delivery(lock, dispatch_events, defer_delivery,
                             dispatch_deferred, delivery_revoked,
                             dispatch_withheld) -> bool:
@@ -2599,6 +2606,8 @@ cdef class PyBladerfDevice:
         self.__auto_reconfig = True
         self.__rf_event_callbacks = []
         self.__rf_event_callback_errors = []
+        self.__async_streams = []
+        self.__stream_creations_active = 0
         self.__rf_event_cursor = 0
         self.__rf_event_dispatching = False
         self.__rf_event_dispatch_pending = False
@@ -2625,6 +2634,21 @@ cdef class PyBladerfDevice:
 
             cbladerf.bladerf_close(self.__bladerf_device)
             self.__bladerf_device = NULL
+
+    def _begin_async_stream_creation(self) -> None:
+        with self.__rf_event_lifecycle_lock:
+            if self.__rf_event_closing or self.__bladerf_device is NULL:
+                raise RuntimeError('cannot create stream on a closing device')
+            self.__stream_creations_active += 1
+
+    def _finish_async_stream_creation(self, stream=None) -> None:
+        with self.__rf_event_lifecycle_lock:
+            try:
+                if stream is not None:
+                    self.__async_streams.append(stream)
+            finally:
+                if self.__stream_creations_active > 0:
+                    self.__stream_creations_active -= 1
 
     # ---- inner functions ---- #
     cdef cbladerf.bladerf *get_ptr(self):
@@ -2670,6 +2694,8 @@ cdef class PyBladerfDevice:
         # observe a live poller just before close stops it, leaving a callback
         # registered with no thread left to deliver events.
         with self.__rf_event_lifecycle_lock:
+            _require_no_async_streams(
+                len(self.__async_streams), self.__stream_creations_active)
             self.__rf_event_closing = True
             stop_event = self.__rf_event_poll_stop
             poller = self.__rf_event_poll_thread
@@ -3954,6 +3980,7 @@ cdef class PyBladerfDevice:
         cdef pybladerf_async_data* async_data
         cdef void **buffers
         cdef int result = -1
+        cdef cbladerf.bladerf_stream *c_stream
 
         data_format = _reject_boolean_enum(data_format, 'data_format')
         num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
@@ -3966,8 +3993,10 @@ cdef class PyBladerfDevice:
                                pybladerf_format.PYBLADERF_FORMAT_SC8_Q7):
             raise raise_error('pybladerf_init_rx_stream', -8)
 
+        self._begin_async_stream_creation()
         async_data = <pybladerf_async_data*> malloc(sizeof(pybladerf_async_data))
         if async_data == NULL:
+            self._finish_async_stream_creation()
             raise MemoryError('Unable to allocate RX stream state')
 
         async_data.bytes_per_sample = 4 if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11 else 2
@@ -3982,8 +4011,17 @@ cdef class PyBladerfDevice:
             result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __rx_callback_SC8_Q7, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
         if result < 0:
             free(async_data)
+            self._finish_async_stream_creation()
 
         raise_error('pybladerf_init_rx_stream', result)
+        try:
+            self._finish_async_stream_creation(pystream)
+        except BaseException:
+            c_stream = pystream.get_ptr()
+            with nogil:
+                cbladerf.bladerf_deinit_stream(c_stream)
+            free(async_data)
+            raise
         Py_INCREF(pystream)
         return pystream
 
@@ -3992,6 +4030,7 @@ cdef class PyBladerfDevice:
         cdef pybladerf_async_data* async_data
         cdef void **buffers
         cdef int result = -1
+        cdef cbladerf.bladerf_stream *c_stream
 
         data_format = _reject_boolean_enum(data_format, 'data_format')
         num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
@@ -4004,8 +4043,10 @@ cdef class PyBladerfDevice:
                                pybladerf_format.PYBLADERF_FORMAT_SC8_Q7):
             raise raise_error('pybladerf_init_tx_stream', -8)
 
+        self._begin_async_stream_creation()
         async_data = <pybladerf_async_data*> malloc(sizeof(pybladerf_async_data))
         if async_data == NULL:
+            self._finish_async_stream_creation()
             raise MemoryError('Unable to allocate TX stream state')
 
         async_data.bytes_per_sample = 4 if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11 else 2
@@ -4020,8 +4061,17 @@ cdef class PyBladerfDevice:
             result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __tx_callback_SC8_Q7, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
         if result < 0:
             free(async_data)
+            self._finish_async_stream_creation()
 
         raise_error('pybladerf_init_tx_stream', result)
+        try:
+            self._finish_async_stream_creation(pystream)
+        except BaseException:
+            c_stream = pystream.get_ptr()
+            with nogil:
+                cbladerf.bladerf_deinit_stream(c_stream)
+            free(async_data)
+            raise
         Py_INCREF(pystream)
         return pystream
 
@@ -4083,6 +4133,9 @@ cdef class PyBladerfDevice:
         # wrapper. Release it only after native deinit has joined callbacks.
         free(async_data)
         stream.get_double_ptr()[0] = NULL
+        with self.__rf_event_lifecycle_lock:
+            if stream in self.__async_streams:
+                self.__async_streams.remove(stream)
         self.pybladerf_dispatch_rf_events()
         Py_DECREF(stream)
 

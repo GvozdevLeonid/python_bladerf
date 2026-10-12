@@ -92,6 +92,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _annotate_stale_rx_events,
     _rf_event_name,
     _rf_event_dispatch_request,
+    _require_no_async_streams,
     _rf_event_frequency_fields,
     _rf_event_notifications,
     _rf_event_registration_cursor,
@@ -836,6 +837,14 @@ def test_event_poller_delivers_while_caller_is_blocked():
         stop.set()
         poller.join(timeout=1)
     assert not poller.is_alive()
+
+
+def test_device_close_rejects_live_async_streams_and_creation():
+    with pytest.raises(RuntimeError, match='deinitialize all async'):
+        _require_no_async_streams(1, 0)
+    with pytest.raises(RuntimeError, match='deinitialize all async'):
+        _require_no_async_streams(0, 1)
+    _require_no_async_streams(0, 0)
 
 
 def test_close_is_rejected_from_event_poller_callback_thread():
