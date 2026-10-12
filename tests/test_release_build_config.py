@@ -8,7 +8,10 @@ import sys
 import pytest
 import setuptools
 
-from python_bladerf._build_identity import wrapper_source_identity
+from python_bladerf._build_identity import (
+    include_dirs_from_flags,
+    wrapper_source_identity,
+)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +75,49 @@ def test_wrapper_identity_tracks_external_libbladerf_header_contents(tmp_path):
     assert wrapper_source_identity((header,)) != before
 
 
+@pytest.mark.parametrize(
+    ('flags', 'expected'),
+    [
+        ('-I/tmp/bladerf-include', ('/tmp/bladerf-include',)),
+        ('-I /tmp/bladerf-include', ('/tmp/bladerf-include',)),
+        ('-isystem /tmp/bladerf-system-include',
+         ('/tmp/bladerf-system-include',)),
+        ('-iquote /tmp/bladerf-quote-include',
+         ('/tmp/bladerf-quote-include',)),
+    ],
+)
+def test_include_dir_parser_handles_separate_and_system_flags(flags, expected):
+    assert include_dirs_from_flags(flags) == expected
+
+
+def test_wrapper_identity_tracks_header_from_separate_include_flag(
+        tmp_path, monkeypatch):
+    header = tmp_path / 'libbladeRF.h'
+    header.write_text('enum bladerf_test { OLD_ABI = 1 };\n', encoding='utf-8')
+    monkeypatch.setenv('PYTHON_BLADERF_CFLAGS', f'-I {tmp_path}')
+    before = wrapper_source_identity()
+    header.write_text('enum bladerf_test { NEW_ABI = 2 };\n', encoding='utf-8')
+
+    assert wrapper_source_identity() != before
+
+
+def test_setup_tracks_headers_from_separate_include_flag(tmp_path, monkeypatch):
+    headers = ('libbladeRF.h', 'bladeRF2.h')
+    for name in headers:
+        (tmp_path / name).write_text('/* selected header */\n', encoding='utf-8')
+
+    captured = {}
+    monkeypatch.setattr(
+        setuptools, 'setup', lambda **kwargs: captured.update(kwargs))
+    monkeypatch.setenv('PYTHON_BLADERF_CFLAGS', f'-I {tmp_path}')
+    monkeypatch.setenv('PYTHON_BLADERF_LDFLAGS', '-L/tmp/selected-lib -lbladeRF')
+    runpy.run_path(str(REPO_ROOT / 'setup.py'), run_name='include_flag_probe')
+
+    for extension in captured['ext_modules']:
+        assert str(tmp_path) in extension.include_dirs
+        assert all(str(tmp_path / name) in extension.depends for name in headers)
+
+
 def test_setup_embeds_identity_for_selected_libbladerf_headers():
     setup_path = REPO_ROOT / 'setup.py'
     tree = ast.parse(setup_path.read_text(encoding='utf-8'))
@@ -99,15 +145,19 @@ def test_selected_libbladerf_paths_precede_ambient_paths(monkeypatch):
     monkeypatch.setenv('PYTHON_BLADERF_CFLAGS', '-I/tmp/selected-include')
     monkeypatch.setenv(
         'PYTHON_BLADERF_LDFLAGS', '-L/tmp/selected-lib -lbladeRF')
-    monkeypatch.setenv('CFLAGS', '-I/tmp/old-c-header -O2')
+    monkeypatch.setenv(
+        'CFLAGS', '-iquote /tmp/old-quoted-header -I/tmp/old-c-header -O2')
     monkeypatch.setenv('CXXFLAGS', '-I/tmp/old-cxx-header -g')
     monkeypatch.setenv('LDFLAGS', '-L/tmp/old-lib')
 
     runpy.run_path(str(REPO_ROOT / 'setup.py'), run_name='release_config_probe')
 
-    assert os.environ['CFLAGS'].startswith('-I/tmp/selected-include ')
-    assert os.environ['CXXFLAGS'].startswith('-I/tmp/selected-include ')
-    assert os.environ['CPPFLAGS'].startswith('-I/tmp/selected-include ')
+    assert os.environ['CFLAGS'].startswith(
+        '-iquote /tmp/selected-include -I/tmp/selected-include ')
+    assert os.environ['CXXFLAGS'].startswith(
+        '-iquote /tmp/selected-include -I/tmp/selected-include ')
+    assert os.environ['CPPFLAGS'].startswith(
+        '-iquote /tmp/selected-include -I/tmp/selected-include ')
     assert os.environ['LDFLAGS'].startswith('-L/tmp/selected-lib ')
 
 
@@ -128,7 +178,8 @@ def test_selected_header_path_preserves_default_cxx_flags(monkeypatch):
     # defaults; CPPFLAGS still places the selected header ahead of inherited
     # preprocessor include paths.
     assert 'CXXFLAGS' not in os.environ
-    assert os.environ['CPPFLAGS'].startswith('-I/tmp/selected-include ')
+    assert os.environ['CPPFLAGS'].startswith(
+        '-iquote /tmp/selected-include -I/tmp/selected-include ')
 
 
 @pytest.mark.parametrize(

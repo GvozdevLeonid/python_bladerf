@@ -2,6 +2,7 @@ import subprocess  # noqa I001
 import sys
 from os import environ, getenv, path
 from pathlib import Path
+from shlex import quote as shlex_quote
 from shlex import split as shlex_split
 
 import numpy
@@ -10,6 +11,7 @@ from setuptools.command.install import install
 from setuptools.command.build_ext import build_ext
 from Cython.Build import cythonize
 from python_bladerf._build_identity import (
+    include_dirs_from_flags,
     wrapper_source_identity,
     wrapper_source_inputs,
     write_wrapper_build_identity,
@@ -131,9 +133,7 @@ if PLATFORM != 'android':
         if have_explicit_cflags:
             new_cflags = explicit_cflags or ''
             new_ldflags = explicit_ldflags or ''
-            libbladerf_h_paths = [
-                new_cflag[2:] for new_cflag in shlex_split(new_cflags)
-                if new_cflag.startswith('-I')]
+            libbladerf_h_paths = list(include_dirs_from_flags(new_cflags))
         else:
             if local_bladerf_available:
                 new_cflags = f'-I{local_bladerf_include}'
@@ -143,9 +143,8 @@ if PLATFORM != 'android':
                     new_cflags = subprocess.check_output(
                         ['pkg-config', '--cflags', 'libbladeRF']).decode(
                             'utf-8').strip()
-                    libbladerf_h_paths = [
-                        new_cflag[2:] for new_cflag in shlex_split(new_cflags)
-                        if new_cflag.startswith('-I')]
+                    libbladerf_h_paths = list(
+                        include_dirs_from_flags(new_cflags))
                 except Exception:
                     raise RuntimeError(
                         'Unable to run pkg-config. Set cflags manually '
@@ -197,10 +196,16 @@ if PLATFORM != 'android':
     # searches -I directories in command-line order, and distutils puts
     # CFLAGS/CXXFLAGS before Extension.include_dirs. Appending the selected
     # path here allowed a stale system include path to win silently.
-    environ['CFLAGS'] = f'{new_cflags} {cflags}'.strip()
+    selected_iquote_flags = ' '.join(
+        f'-iquote {shlex_quote(directory)}'
+        for directory in include_dirs_from_flags(new_cflags))
+    environ['CFLAGS'] = (
+        f'{selected_iquote_flags} {new_cflags} {cflags}').strip()
     if cxxflags is not None:
-        environ['CXXFLAGS'] = f'{new_cflags} {cxxflags}'.strip()
-    environ['CPPFLAGS'] = f'{new_cflags} {cppflags}'.strip()
+        environ['CXXFLAGS'] = (
+            f'{selected_iquote_flags} {new_cflags} {cxxflags}').strip()
+    environ['CPPFLAGS'] = (
+        f'{selected_iquote_flags} {new_cflags} {cppflags}').strip()
 
     # LDFLAGS are part of the linker command, before extra_link_args. Put the
     # selected library directory first so an inherited -L path cannot bind

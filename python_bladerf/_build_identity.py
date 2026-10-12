@@ -19,15 +19,34 @@ SOURCE_SUFFIXES = {".pyx", ".pxd", ".pxi", ".h", ".hpp"}
 BUILD_IDENTITY_PXI = ROOT / "build" / "wrapper_build_identity.pxi"
 
 
+def include_dirs_from_flags(flags: str) -> tuple[str, ...]:
+    """Extract include directories from common compiler flag spellings."""
+    tokens = shlex.split(flags)
+    directories: list[str] = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token in {"-I", "-isystem", "-iquote"} and i + 1 < len(tokens):
+            directories.append(tokens[i + 1])
+            i += 2
+            continue
+        if token.startswith("-I") and len(token) > 2:
+            directories.append(token[2:])
+        elif token.startswith("-isystem") and len(token) > len("-isystem"):
+            directories.append(token[len("-isystem"):])
+        elif token.startswith("-iquote") and len(token) > len("-iquote"):
+            directories.append(token[len("-iquote"):])
+        i += 1
+    return tuple(directories)
+
+
 def _libbladerf_header_inputs() -> tuple[Path, ...]:
     """Resolve the libbladeRF headers selected by setup.py, when available."""
     include_dirs: list[Path] = []
     explicit_cflags = os.environ.get("PYTHON_BLADERF_CFLAGS")
     if explicit_cflags:
-        include_dirs = [
-            Path(flag[2:]) for flag in shlex.split(explicit_cflags)
-            if flag.startswith("-I") and len(flag) > 2
-        ]
+        include_dirs = [Path(directory)
+                        for directory in include_dirs_from_flags(explicit_cflags)]
     elif sys.platform == "android":
         configured = os.environ.get("PYTHON_BLADERF_LIBBLADERF_H_PATH")
         if configured:
@@ -47,10 +66,8 @@ def _libbladerf_header_inputs() -> tuple[Path, ...]:
                     ["pkg-config", "--cflags", "libbladeRF"],
                     text=True, stderr=subprocess.DEVNULL,
                 )
-                include_dirs = [
-                    Path(flag[2:]) for flag in shlex.split(cflags)
-                    if flag.startswith("-I") and len(flag) > 2
-                ]
+                include_dirs = [Path(directory)
+                                for directory in include_dirs_from_flags(cflags)]
             except (OSError, subprocess.CalledProcessError):
                 pass
 
