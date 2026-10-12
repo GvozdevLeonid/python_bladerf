@@ -2,6 +2,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     _clear_sync_rx_output,
     _make_rx_callback_metadata,
     _make_rf_event_poller_failure,
+    _RFEventCallbackErrors,
     RF_INVALIDATE_BANDWIDTH,
     RF_INVALIDATE_BOOTLOADER,
     RF_INVALIDATE_FPGA_RX_FAULT,
@@ -704,6 +705,19 @@ def test_rf_event_dispatch_contains_base_exception_and_continues_batch():
     assert len(errors) == 1
     assert errors[0]["event"] == event
     assert "subscriber interrupted" in errors[0]["error"]
+
+
+def test_callback_error_generation_survives_concurrent_history_clear():
+    errors = _RFEventCallbackErrors()
+    before = errors.generation
+    errors.append({"error": "subscriber failed"})
+
+    # A concurrent diagnostic reader may clear the retained history before
+    # the dispatcher checks whether this batch had callback failures.
+    errors.clear()
+
+    assert errors == []
+    assert errors.generation != before
 
 
 def test_callback_cannot_mutate_validity_event_seen_by_dispatcher_or_observers():

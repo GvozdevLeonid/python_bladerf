@@ -702,6 +702,18 @@ def _correlate_rx_invalidation_channel(events: list) -> list:
     return events
 
 
+class _RFEventCallbackErrors(list):
+    """Error history with a clear-independent generation for dispatch."""
+
+    def __init__(self):
+        super().__init__()
+        self.generation = 0
+
+    def append(self, error) -> None:
+        super().append(error)
+        self.generation += 1
+
+
 def _deliver_rf_event(callbacks, callback_errors, event) -> None:
     for callback in list(callbacks):
         try:
@@ -2605,7 +2617,7 @@ cdef class PyBladerfDevice:
         self.__sync_torn_down = set()
         self.__auto_reconfig = True
         self.__rf_event_callbacks = []
-        self.__rf_event_callback_errors = []
+        self.__rf_event_callback_errors = _RFEventCallbackErrors()
         self.__async_streams = []
         self.__stream_creations_active = 0
         self.__rf_event_cursor = 0
@@ -2982,7 +2994,7 @@ cdef class PyBladerfDevice:
         self.__rf_event_dispatch_pending = pending
         self.__rf_event_dispatching = True
         self.__rf_event_dispatch_thread_id = threading.get_ident()
-        callback_errors_before = len(self.__rf_event_callback_errors)
+        callback_errors_before = self.__rf_event_callback_errors.generation
         try:
             previous_cursor = self.__rf_event_cursor
             result = self.pybladerf_rf_events_since()
@@ -3005,7 +3017,7 @@ cdef class PyBladerfDevice:
                  if capture_close else notifications))
             self.__rx_delivery_revoked = _rx_delivery_revoked_after_events(
                 self.__rx_delivery_revoked, notifications)
-            if len(self.__rf_event_callback_errors) != callback_errors_before:
+            if self.__rf_event_callback_errors.generation != callback_errors_before:
                 # A subscriber may be the layer that enforces RX validity.
                 # If it missed any part of this batch, keep IQ fenced until a
                 # later, complete host-data event re-establishes delivery.
@@ -3016,7 +3028,7 @@ cdef class PyBladerfDevice:
             self.__rf_event_dispatch_thread_id = None
             self.__rf_event_dispatching = False
             self.__rf_event_dispatch_lock.release()
-        return (len(self.__rf_event_callback_errors) == callback_errors_before and
+        return (self.__rf_event_callback_errors.generation == callback_errors_before and
                 not self.__rf_event_dispatch_pending)
 
     def pybladerf_rx_delivery_revoked(self) -> bool:
