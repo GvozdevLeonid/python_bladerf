@@ -224,7 +224,8 @@ class CustomBuildExt(build_ext):
         if release_build:
             self.force = True
 
-        source_identity = wrapper_source_identity()
+        source_identity = wrapper_source_identity(tuple(
+            Path(header) for header in LIBBLADERF_HEADER_DEPENDS))
         write_wrapper_build_identity(source_identity)
         compile_env = {'ANDROID': PLATFORM == 'android'}
         self.distribution.ext_modules = cythonize(  # type: ignore

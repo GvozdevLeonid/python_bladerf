@@ -6,6 +6,8 @@ import sys
 
 import pytest
 
+from python_bladerf._build_identity import wrapper_source_identity
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,6 +58,33 @@ def test_extensions_track_vendored_stream_layout_header():
             for keyword in extension.keywords)
         for extension in ext_modules.elts
         if isinstance(extension, ast.Call)
+    )
+
+
+def test_wrapper_identity_tracks_external_libbladerf_header_contents(tmp_path):
+    header = tmp_path / 'libbladeRF.h'
+    header.write_text('enum bladerf_test { OLD_ABI = 1 };\n', encoding='utf-8')
+    before = wrapper_source_identity((header,))
+    header.write_text('enum bladerf_test { NEW_ABI = 2 };\n', encoding='utf-8')
+
+    assert wrapper_source_identity((header,)) != before
+
+
+def test_setup_embeds_identity_for_selected_libbladerf_headers():
+    setup_path = REPO_ROOT / 'setup.py'
+    tree = ast.parse(setup_path.read_text(encoding='utf-8'))
+    identity_calls = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == 'wrapper_source_identity'
+    ]
+
+    assert any(
+        node.args and isinstance(node.args[0], ast.Call)
+        and isinstance(node.args[0].func, ast.Name)
+        and node.args[0].func.id == 'tuple'
+        for node in identity_calls
     )
 
 

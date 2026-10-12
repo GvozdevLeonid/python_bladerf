@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shlex
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -14,6 +17,49 @@ PACKAGE = ROOT / "python_bladerf"
 # successful build if included here.
 SOURCE_SUFFIXES = {".pyx", ".pxd", ".pxi", ".h", ".hpp"}
 BUILD_IDENTITY_PXI = ROOT / "build" / "wrapper_build_identity.pxi"
+
+
+def _libbladerf_header_inputs() -> tuple[Path, ...]:
+    """Resolve the libbladeRF headers selected by setup.py, when available."""
+    include_dirs: list[Path] = []
+    explicit_cflags = os.environ.get("PYTHON_BLADERF_CFLAGS")
+    if explicit_cflags:
+        include_dirs = [
+            Path(flag[2:]) for flag in shlex.split(explicit_cflags)
+            if flag.startswith("-I") and len(flag) > 2
+        ]
+    elif sys.platform == "android":
+        configured = os.environ.get("PYTHON_BLADERF_LIBBLADERF_H_PATH")
+        if configured:
+            include_dirs = [Path(configured)]
+    elif sys.platform.startswith("win"):
+        include_dirs = [Path(os.environ.get(
+            "PYTHON_BLADERF_INCLUDE_PATH",
+            r"C:\Program Files\BladeRF\include"))]
+    else:
+        local_include = ROOT.parent / "bladerf" / "host" / "libraries" / "libbladeRF" / "include"
+        local_library = ROOT.parent / "bladerf" / "host" / "build" / "output" / "libbladeRF.so"
+        if local_include.joinpath("libbladeRF.h").is_file() and local_library.is_file():
+            include_dirs = [local_include]
+        else:
+            try:
+                cflags = subprocess.check_output(
+                    ["pkg-config", "--cflags", "libbladeRF"],
+                    text=True, stderr=subprocess.DEVNULL,
+                )
+                include_dirs = [
+                    Path(flag[2:]) for flag in shlex.split(cflags)
+                    if flag.startswith("-I") and len(flag) > 2
+                ]
+            except (OSError, subprocess.CalledProcessError):
+                pass
+
+    return tuple(
+        include_dir / header
+        for include_dir in include_dirs
+        for header in ("libbladeRF.h", "bladeRF2.h")
+        if (include_dir / header).is_file()
+    )
 
 
 def wrapper_source_inputs() -> tuple[Path, ...]:
@@ -28,11 +74,20 @@ def wrapper_source_inputs() -> tuple[Path, ...]:
     ))
 
 
-def wrapper_source_identity() -> str:
+def wrapper_source_identity(
+        libbladerf_headers: tuple[Path, ...] | None = None) -> str:
     """Return a stable digest for wrapper build scripts and native inputs."""
     digest = hashlib.sha256()
-    for source in wrapper_source_inputs():
-        relative = source.relative_to(ROOT).as_posix().encode("utf-8")
+    inputs = [(source.relative_to(ROOT).as_posix(), source)
+              for source in wrapper_source_inputs()]
+    headers = (_libbladerf_header_inputs() if libbladerf_headers is None
+               else libbladerf_headers)
+    inputs.extend(
+        (f"libbladeRF-header:{index}:{header.name}", header)
+        for index, header in enumerate(headers)
+    )
+    for label, source in inputs:
+        relative = label.encode("utf-8")
         digest.update(len(relative).to_bytes(4, "big"))
         digest.update(relative)
         contents = source.read_bytes()
