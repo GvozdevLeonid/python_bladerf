@@ -3323,9 +3323,16 @@ cdef class PyBladerfDevice:
         result = cbladerf.bladerf_rx_transition_get_events(
             self.__bladerf_device, transaction_id, events, 64,
             &event_count, &history_complete)
-        raise_error('pybladerf_rx_transition_get_events()', result)
+        # The C API reports the required count (which may exceed capacity)
+        # and returns BLADERF_ERR_MEM while still copying the bounded prefix.
+        # Keep that prefix for diagnostics, but never expose it as a complete
+        # validity certificate. Other errors remain fatal.
+        if result != 0 and result != cbladerf.BLADERF_ERR_MEM:
+            raise_error('pybladerf_rx_transition_get_events()', result)
+        if result == cbladerf.BLADERF_ERR_MEM:
+            history_complete = False
 
-        for i in range(event_count):
+        for i in range(min(event_count, 64)):
             event = &events[i]
             event_list.append({
                 'host_monotonic_ns': event.host_monotonic_ns,
