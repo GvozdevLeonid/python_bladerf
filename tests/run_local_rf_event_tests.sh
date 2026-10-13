@@ -5,15 +5,21 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bladerf_root="${BLADERF_SOURCE_DIR:-$(cd "$repo_root/../bladerf" && pwd)}"
 python_bin="${PYTHON:-$repo_root/.venv/bin/python}"
 include_dir="$bladerf_root/host/libraries/libbladeRF/include"
-library_dir="$bladerf_root/host/build/output"
+build_dir="${BLADERF_HOST_BUILD_DIR:-$bladerf_root/host/build}"
+library_dir="$build_dir/output"
 library_file="$library_dir/libbladeRF.so"
+build_jobs="${BLADERF_BUILD_JOBS:-2}"
 
 if [[ ! -x "$python_bin" ]]; then
     python_bin="${PYTHON_FALLBACK:-python3}"
 fi
-if [[ ! -f "$include_dir/libbladeRF.h" || ! -f "$library_file" ]]; then
-    echo "matching sibling bladeRF headers/library are required" >&2
-    echo "expected: $include_dir/libbladeRF.h and $library_file" >&2
+if [[ ! -f "$include_dir/libbladeRF.h" ]]; then
+    echo "sibling bladeRF headers are required" >&2
+    echo "expected: $include_dir/libbladeRF.h" >&2
+    exit 2
+fi
+if [[ ! "$build_jobs" =~ ^[1-9][0-9]*$ ]]; then
+    echo "BLADERF_BUILD_JOBS must be a positive integer" >&2
     exit 2
 fi
 
@@ -58,6 +64,17 @@ if [[ -n "$untracked_source_paths" ]]; then
     printf '  %s\n' "$untracked_source_paths" >&2
     echo "commit or remove these source files before running release qualification" >&2
     exit 6
+fi
+
+# CMake captures the git revision in version.h at configure time. A plain
+# `cmake --build` after a commit can leave an otherwise up-to-date shared
+# library advertising the previous commit. Reconfigure first so this release
+# check always pairs the current host source and Python wrapper.
+cmake -S "$bladerf_root/host" -B "$build_dir"
+cmake --build "$build_dir" --target libbladerf_shared --parallel "$build_jobs"
+if [[ ! -f "$library_file" ]]; then
+    echo "libbladeRF build did not produce $library_file" >&2
+    exit 2
 fi
 
 export PYTHONPATH="$repo_root${PYTHONPATH:+:$PYTHONPATH}"
@@ -125,7 +142,7 @@ if [[ "$runtime_version" != "$expected_version" ]]; then
     echo "loaded libbladeRF build does not match the sibling source revision" >&2
     echo "loaded:   $runtime_version" >&2
     echo "expected: $expected_version" >&2
-    echo "reconfigure and rebuild the sibling libbladeRF before running tests" >&2
+    echo "host library version remains stale after the automatic rebuild" >&2
     exit 5
 fi
 
