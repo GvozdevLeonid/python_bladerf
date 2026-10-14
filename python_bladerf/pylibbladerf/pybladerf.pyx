@@ -256,6 +256,16 @@ RF_EVENT_F_NIOS_FAILURE_STAGE_VALID = (
 RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT = (
     cbladerf.BLADERF_RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT)
 RF_EVT_NIOS_RETUNE_RESPONSE = cbladerf.BLADERF_RF_EVT_NIOS_RETUNE_RESPONSE
+RF_EVT_RX_RETUNE_FAILED = cbladerf.BLADERF_RF_EVT_RX_RETUNE_FAILED
+RF_EVT_TX_RETUNE_FAILED = cbladerf.BLADERF_RF_EVT_TX_RETUNE_FAILED
+RF_NIOS_FAILURE_TX_QUAD_CALIBRATION = (
+    cbladerf.BLADERF_RF_NIOS_FAILURE_TX_QUAD_CALIBRATION)
+RF_NIOS_FAILURE_RFIC_FAULTED = (
+    cbladerf.BLADERF_RF_NIOS_FAILURE_RFIC_FAULTED)
+RF_NIOS_FAILURE_SCHEDULE = cbladerf.BLADERF_RF_NIOS_FAILURE_SCHEDULE
+RF_NIOS_FAILURE_TIMER_STOPPED = (
+    cbladerf.BLADERF_RF_NIOS_FAILURE_TIMER_STOPPED)
+RF_NIOS_FAILURE_INTERNAL = cbladerf.BLADERF_RF_NIOS_FAILURE_INTERNAL
 RF_INVALIDATE_TUNING_MODE = cbladerf.BLADERF_RF_INVALIDATE_TUNING_MODE
 RF_INVALIDATE_DEVICE_RESET = cbladerf.BLADERF_RF_INVALIDATE_DEVICE_RESET
 RF_INVALIDATE_FPGA_RELOAD = cbladerf.BLADERF_RF_INVALIDATE_FPGA_RELOAD
@@ -391,7 +401,10 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                 'tx_rfic_state_valid': False,
                 'tx_frequency_valid': False,
                 'affected_tx_channels': ['TX1', 'TX2'],
-                'tx_retune_failure_count': int(flags),
+                **({'tx_retune_failure_count': int(flags)}
+                   if not (flags &
+                           cbladerf.BLADERF_RF_EVENT_F_NIOS_FAILURE_STAGE_VALID)
+                   else {}),
                 **tx_epoch_fields}
     if event_type == cbladerf.BLADERF_RF_EVT_RX_RETUNE_FAILED:
         # Queue acceptance already revoked RX validity. This deferred failure
@@ -619,6 +632,7 @@ def _rf_event_frequency_fields(event_type: int,
         cbladerf.BLADERF_RF_EVT_TX_RETUNE_COMPLETION_LOST,
         cbladerf.BLADERF_RF_EVT_TX_RETUNE_VALID,
         cbladerf.BLADERF_RF_EVT_TX_FREQUENCY_INVALID,
+        cbladerf.BLADERF_RF_EVT_TX_RETUNE_FAILED,
     )
     tx_readback_events = (
         cbladerf.BLADERF_RF_EVT_TX_RETUNE_APPLIED,
@@ -1062,7 +1076,9 @@ def _rf_event_name(event_type: int) -> str:
 
 def _rf_event_nios_failure_stage(event_type: int, flags: int,
                                 rfic_status: int):
-    if (event_type != cbladerf.BLADERF_RF_EVT_NIOS_RETUNE_RESPONSE
+    if (event_type not in (cbladerf.BLADERF_RF_EVT_NIOS_RETUNE_RESPONSE,
+                           cbladerf.BLADERF_RF_EVT_RX_RETUNE_FAILED,
+                           cbladerf.BLADERF_RF_EVT_TX_RETUNE_FAILED)
             or not (flags &
                     cbladerf.BLADERF_RF_EVENT_F_NIOS_FAILURE_STAGE_VALID)):
         return None
@@ -1080,6 +1096,12 @@ def _rf_event_nios_failure_stage(event_type: int, flags: int,
         cbladerf.BLADERF_RF_NIOS_FAILURE_RF_PORT_SELECT: 'rf_port_select',
         cbladerf.BLADERF_RF_NIOS_FAILURE_SPDT_SELECT: 'spdt_select',
         cbladerf.BLADERF_RF_NIOS_FAILURE_LO_READBACK: 'lo_readback',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_TX_QUAD_CALIBRATION:
+            'tx_quad_calibration',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_RFIC_FAULTED: 'rfic_faulted',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_SCHEDULE: 'schedule',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_TIMER_STOPPED: 'timer_stopped',
+        cbladerf.BLADERF_RF_NIOS_FAILURE_INTERNAL: 'internal',
     }
     return names.get(rfic_status, 'unknown')
 

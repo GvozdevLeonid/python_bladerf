@@ -63,7 +63,14 @@ from python_bladerf.pylibbladerf.pybladerf import (
     RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN,
     RF_EVENT_F_NIOS_FAILURE_STAGE_VALID,
     RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT,
+    RF_NIOS_FAILURE_TX_QUAD_CALIBRATION,
+    RF_NIOS_FAILURE_RFIC_FAULTED,
+    RF_NIOS_FAILURE_SCHEDULE,
+    RF_NIOS_FAILURE_TIMER_STOPPED,
+    RF_NIOS_FAILURE_INTERNAL,
     RF_EVT_NIOS_RETUNE_RESPONSE,
+    RF_EVT_RX_RETUNE_FAILED,
+    RF_EVT_TX_RETUNE_FAILED,
     PYBLADERF_META_STATUS_OVERRUN,
     RF_WITHHELD_DEVICE_LOST,
     RF_WITHHELD_SHORT_TRANSFER,
@@ -127,7 +134,7 @@ RX_INVALID_FIELDS = {
 }
 
 
-def test_nios_failure_stage_is_decoded_only_on_tagged_retune_response():
+def test_nios_failure_stage_is_decoded_only_on_stage_tagged_events():
     assert _rf_event_nios_failure_stage(
         RF_EVT_NIOS_RETUNE_RESPONSE,
         RF_EVENT_F_NIOS_FAILURE_STAGE_VALID,
@@ -135,6 +142,45 @@ def test_nios_failure_stage_is_decoded_only_on_tagged_retune_response():
     assert _rf_event_nios_failure_stage(
         RF_EVT_NIOS_RETUNE_RESPONSE, 0,
         RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT) is None
+
+
+def test_deferred_rx_retune_failure_stage_reaches_python_event():
+    flags = RF_EVENT_F_NIOS_FAILURE_STAGE_VALID
+    assert _rf_event_nios_failure_stage(
+        RF_EVT_RX_RETUNE_FAILED, flags,
+        RF_NIOS_FAILURE_TX_QUAD_CALIBRATION) == 'tx_quad_calibration'
+    assert _rf_event_nios_failure_stage(
+        RF_EVT_RX_RETUNE_FAILED, flags,
+        RF_NIOS_FAILURE_RFIC_FAULTED) == 'rfic_faulted'
+    assert _rf_event_nios_failure_stage(
+        RF_EVT_RX_RETUNE_FAILED, flags,
+        RF_NIOS_FAILURE_SCHEDULE) == 'schedule'
+    assert _rf_event_nios_failure_stage(
+        RF_EVT_RX_RETUNE_FAILED, flags,
+        RF_NIOS_FAILURE_TIMER_STOPPED) == 'timer_stopped'
+    assert _rf_event_nios_failure_stage(
+        RF_EVT_RX_RETUNE_FAILED, flags,
+        RF_NIOS_FAILURE_INTERNAL) == 'internal'
+
+
+def test_deferred_tx_retune_failure_stage_reaches_python_event():
+    assert _rf_event_nios_failure_stage(
+        RF_EVT_TX_RETUNE_FAILED,
+        RF_EVENT_F_NIOS_FAILURE_STAGE_VALID,
+        RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT) == 'pll_lock_timeout'
+    assert _rf_event_frequency_fields(
+        RF_EVT_TX_RETUNE_FAILED, 915_000_000, 0) == {
+            'requested_tx_lo_hz': 915_000_000,
+            'readback_tx_lo_hz': None,
+        }
+    tx_fields = _rf_event_validity_fields(
+        RF_EVT_TX_RETUNE_FAILED,
+        RF_EVENT_F_NIOS_FAILURE_STAGE_VALID,
+        RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT,
+        7,
+    )
+    assert tx_fields['tx_valid'] is False
+    assert 'tx_retune_failure_count' not in tx_fields
 
 
 def test_version_description_keeps_owned_python_bytes_alive():
