@@ -3185,6 +3185,7 @@ cdef class PyBladerfDevice:
         `pybladerf_rx_transition_wait()` -- НЕ блокує сам по собі.
         `required_events_mask` складається з OR публічних RF_REQUIRE_* бітів;
         для валідного FPGA epoch використовуйте RF_REQUIRE_EPOCH_VALID.
+        `timeout_ms=0` чекає required-подій без обмеження часу.
         RF_REQUIRE_FIRST_HOST_DATA додатково чекає перший META transfer,
         перевірений за epoch і timestamp; якщо він не встигає до timeout,
         пізній перший transfer буде withheld. RF_REQUIRE_RX_X2_HOST_DATA
@@ -3198,7 +3199,7 @@ cdef class PyBladerfDevice:
         frequency_hz = self.__validate_uint64(frequency_hz, 'frequency_hz', True)
         required_events_mask = self.__validate_uint32(
             required_events_mask, 'required_events_mask')
-        timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms', True)
+        timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms')
         request.target_frequency_hz = frequency_hz
         request.required_events_mask = required_events_mask
         request.timeout_ms = timeout_ms
@@ -3309,7 +3310,8 @@ cdef class PyBladerfDevice:
 
     def pybladerf_rx_transition_wait(self, transaction_id,
                                      timeout_ms) -> dict:
-        """Блокує до підтвердження required-подій, timeout чи помилки.
+        """Блокує до підтвердження required-подій чи помилки.
+        `timeout_ms=0` чекає без обмеження часу.
         `BLADERF_ERR_TIMEOUT` -- явний провал (`RF_STATE_TIMEOUT`),
         НІКОЛИ не трактувати як "ймовірно валідні дані" (ADR §Заборонений
         wait). Повертає останню подію як dict (host_monotonic_ns,
@@ -3319,7 +3321,7 @@ cdef class PyBladerfDevice:
 
         transaction_id = self.__validate_uint32(
             transaction_id, 'transaction_id', True)
-        timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms', True)
+        timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms')
         callback_errors_before = self.__rf_event_callback_errors.generation
         result = cbladerf.bladerf_rx_transition_wait(
             self.__bladerf_device, transaction_id, &final_event, timeout_ms)

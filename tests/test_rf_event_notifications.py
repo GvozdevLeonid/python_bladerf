@@ -251,6 +251,7 @@ def test_register_and_correction_inputs_reject_narrowing_before_native_call():
 
 def test_rx_transition_apis_validate_rx_channels_and_transaction_ids():
     device = PyBladerfDevice()
+    assert device._PyBladerfDevice__validate_uint32(0, 'timeout_ms') == 0
     for channel in (-1, 1, 3, 4, 255, 0x100000000):
         with pytest.raises(ValueError):
             device.pybladerf_rx_transition_begin(channel, 1_835_000_000, 0, 1000)
