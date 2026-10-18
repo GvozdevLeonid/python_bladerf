@@ -390,6 +390,15 @@ class pybladerf_loopback(IntEnum):
     def __str__(self) -> str:
         ...
 
+class pybladerf_bist_tone_mode(IntEnum):
+    PYBLADERF_BIST_TONE_DISABLE = ...
+    PYBLADERF_BIST_TONE_TX = ...
+    PYBLADERF_BIST_TONE_RX = ...
+
+    @override
+    def __str__(self) -> str:
+        ...
+
 class pybladerf_trigger_role(IntEnum):
     '''This value denotes the role of a device in a trigger chain.'''
     PYBLADERF_TRIGGER_ROLE_INVALID = ...
@@ -1600,6 +1609,10 @@ class PyBladerfDevice:
         '''Gets the current RX Mux mode'''
         ...
 
+    def pybladerf_config_gpio_read(self) -> int: ...
+
+    def pybladerf_config_gpio_write(self, value: int) -> None: ...
+
     def pybladerf_schedule_retune(self, channel: int, timestamp: int, frequency: int, quick_tune: pybladerf_quick_tune | None = None) -> None:
         '''
         Schedule a frequency retune to occur at specified sample timestamp value.
@@ -1676,6 +1689,36 @@ class PyBladerfDevice:
 
     def pybladerf_get_correction(self, channel: int, correction: pybladerf_correction) -> int:
         '''Obtain the current value of the specified configuration parameter'''
+        ...
+
+    def pybladerf_set_rx_tracking_config(self, bbdc_enable: bool, rfdc_enable: bool, qec_mask: int) -> None:
+        '''Set BB DC, RF DC and per-lane RX QEC tracking enables together.'''
+        ...
+
+    def pybladerf_set_bist_tone(self, mode: pybladerf_bist_tone_mode,
+                                frequency_hz: int, level_db: int,
+                                channel_mask: int = 0) -> None:
+        '''Inject an AD9361 BIST tone into the RX or TX path.'''
+        ...
+
+    def pybladerf_get_rx_tracking_config(self) -> tuple[bool, bool, int]:
+        '''Return BB DC, RF DC and the per-lane RX QEC mask.'''
+        ...
+
+    def pybladerf_get_rx_bbdc_tracking_words(self, channel: int) -> tuple[int, int]:
+        '''Read the latched raw 15-bit BB-DC tracking I/Q words for RX1/RX2.'''
+        ...
+
+    def pybladerf_set_rx_corrections_bypass(self, bypass: bool) -> None:
+        '''Disable controllable RX correction; static BB-DC calibration remains active.'''
+        ...
+
+    def pybladerf_set_rx_qec_tracking(self, channel: int, enable: bool) -> None:
+        '''Enable or disable RX QEC tracking for RX1 or RX2.'''
+        ...
+
+    def pybladerf_get_rx_qec_tracking(self, channel: int) -> bool:
+        '''Return RX QEC tracking enable state for RX1 or RX2.'''
         ...
 
     def pybladerf_interleave_stream_buffer(self, layout: pybladerf_channel_layout, data_format: pybladerf_format, buffer_size: int, samples: np.ndarray[Any, Any]) -> None:
@@ -1965,6 +2008,34 @@ class PyBladerfDevice:
 
     def pybladerf_set_rfic_register(self, address: int, value: int) -> None:
         '''Write a RFIC register'''
+        ...
+
+    def pybladerf_get_rx_fpga_iqcor_mask(self) -> int:
+        '''Read FPGA RX ADC IQ correction enable mask'''
+        ...
+
+    def pybladerf_set_rx_fpga_iqcor_mask(self, mask: int) -> None:
+        '''Set FPGA RX ADC IQ correction enable mask'''
+        ...
+
+    def pybladerf_get_rx_fpga_adc_chan_regs(self, ch: int) -> tuple[int, int, int, int]:
+        '''Read FPGA RX ADC channel registers (CNTRL, CNTRL_1, CNTRL_2, CNTRL_3); ch 0..3 = RX1 I/Q, RX2 I/Q.'''
+        ...
+
+    def pybladerf_get_rx_fpga_dcfilt_mask(self) -> int:
+        '''Read FPGA RX ADC DC-filter enable mask'''
+        ...
+
+    def pybladerf_set_rx_fpga_dcfilt_mask(self, mask: int) -> None:
+        '''Set FPGA RX ADC DC-filter enable mask'''
+        ...
+
+    def pybladerf_get_rx_fpga_adc_channel_control(self) -> tuple[int, int, int, int]:
+        '''Read RX ADC channel control words in RX1-I, RX1-Q, RX2-I, RX2-Q order'''
+        ...
+
+    def pybladerf_set_rx_fpga_adc_enable_mask(self, mask: int) -> None:
+        '''Set FPGA RX ADC output enable mask'''
         ...
 
     def pybladerf_get_rfic_temperature(self) -> float:

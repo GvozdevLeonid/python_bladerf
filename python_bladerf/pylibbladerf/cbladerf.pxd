@@ -479,6 +479,8 @@ cdef extern from 'libbladeRF.h' nogil:
 
     int bladerf_config_gpio_write(bladerf *dev, uint32_t val)
 
+    int bladerf_config_gpio_write_raw(bladerf *dev, uint32_t val)
+
     int bladerf_erase_flash(bladerf *dev, uint32_t erase_block, uint32_t count)
 
     int bladerf_erase_flash_bytes(bladerf *dev, uint32_t address, uint32_t length)
@@ -765,6 +767,30 @@ cdef extern from 'libbladeRF.h' nogil:
         uint32_t transaction_id, bladerf_rx_transition_nios_timing *timing)
 
 cdef extern from 'bladeRF2.h' nogil:
+    ctypedef enum bladerf_bist_tone_mode:
+        BLADERF_BIST_TONE_DISABLE
+        BLADERF_BIST_TONE_TX
+        BLADERF_BIST_TONE_RX
+
+    int bladerf_set_bist_tone(bladerf *dev, bladerf_bist_tone_mode mode,
+        uint32_t frequency_hz, uint32_t level_db, uint8_t channel_mask)
+
+    int bladerf_set_rx_qec_tracking(bladerf *dev, int channel, c_bool enable)
+
+    int bladerf_get_rx_qec_tracking(bladerf *dev, int channel,
+        c_bool *enable)
+
+    int bladerf_set_rx_tracking_config(bladerf *dev, c_bool bbdc_enable,
+        c_bool rfdc_enable, uint8_t qec_mask)
+
+    int bladerf_get_rx_tracking_config(bladerf *dev, c_bool *bbdc_enable,
+        c_bool *rfdc_enable, uint8_t *qec_mask)
+
+    int bladerf_get_rx_bbdc_tracking_words(bladerf *dev, int channel,
+        uint16_t *i_word, uint16_t *q_word)
+
+    int bladerf_set_rx_corrections_bypass(bladerf *dev, c_bool bypass)
+
     int bladerf_get_bias_tee(bladerf *dev, int ch, c_bool *enable)
 
     int bladerf_set_bias_tee(bladerf *dev, int ch, c_bool enable)
@@ -773,6 +799,13 @@ cdef extern from 'bladeRF2.h' nogil:
 
     int bladerf_set_rfic_register(bladerf *dev, uint16_t address, uint8_t val)
     int bladerf_get_rffe_control(bladerf *dev, uint32_t *value)
+    int bladerf_get_rx_fpga_iqcor_mask(bladerf *dev, uint8_t *mask)
+    int bladerf_get_rx_fpga_adc_chan_regs(bladerf *dev, uint8_t ch, uint32_t *regs)
+    int bladerf_set_rx_fpga_iqcor_mask(bladerf *dev, uint8_t mask)
+    int bladerf_get_rx_fpga_dcfilt_mask(bladerf *dev, uint8_t *mask)
+    int bladerf_set_rx_fpga_dcfilt_mask(bladerf *dev, uint8_t mask)
+    int bladerf_get_rx_fpga_adc_channel_control(bladerf *dev, uint32_t values[4])
+    int bladerf_set_rx_fpga_adc_enable_mask(bladerf *dev, uint8_t mask)
 
     int bladerf_get_rfic_temperature(bladerf *dev, float *val)
 

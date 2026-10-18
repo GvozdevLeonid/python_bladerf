@@ -1338,6 +1338,14 @@ class pybladerf_loopback(IntEnum):
     def __str__(self) -> str:
         return self.name
 
+class pybladerf_bist_tone_mode(IntEnum):
+    PYBLADERF_BIST_TONE_DISABLE = cbladerf.BLADERF_BIST_TONE_DISABLE
+    PYBLADERF_BIST_TONE_TX = cbladerf.BLADERF_BIST_TONE_TX
+    PYBLADERF_BIST_TONE_RX = cbladerf.BLADERF_BIST_TONE_RX
+
+    def __str__(self) -> str:
+        return self.name
+
 class pybladerf_trigger_role(IntEnum):
     PYBLADERF_TRIGGER_ROLE_INVALID = cbladerf.BLADERF_TRIGGER_ROLE_INVALID
     PYBLADERF_TRIGGER_ROLE_DISABLED = cbladerf.BLADERF_TRIGGER_ROLE_DISABLED
@@ -3255,7 +3263,7 @@ cdef class PyBladerfDevice:
         cdef void *c_samples_ptr
         cdef int rx_result
         cdef int close_result = 0
-        cdef bint events_dispatched
+        cdef unsigned int callback_errors_before
 
         if not isinstance(metadata, pybladerf_metadata):
             raise TypeError('metadata must be pybladerf_metadata')
@@ -3263,6 +3271,7 @@ cdef class PyBladerfDevice:
             samples, num_samples, timeout_ms, 0,
             'pybladerf_sync_rx_capture_close')
         channel = _validate_rx_channel(channel)
+        callback_errors_before = self.__rf_event_callback_errors.generation
         c_num_samples = <unsigned int> num_samples
         c_timeout_ms = <unsigned int> timeout_ms
         c_channel = channel
@@ -3288,8 +3297,13 @@ cdef class PyBladerfDevice:
             # code that catches the exception and reuses the array.
             samples[:2 * num_samples].fill(0)
         try:
-            events_dispatched = self.pybladerf_dispatch_rf_events(
-                capture_close=True)
+            # The background poller may already be dispatching the close
+            # event. A finite capture is allowed to finish in that case:
+            # RX_X2 callers validate the native event history atomically at
+            # their delivery boundary. The persistent RX delivery fence is
+            # expected to be revoked by rx_capture_closed and cannot be used
+            # to decide whether this just-read block was valid.
+            self.pybladerf_dispatch_rf_events(capture_close=True)
         except BaseException:
             if rx_result == 0:
                 samples.fill(0)
@@ -3300,11 +3314,12 @@ cdef class PyBladerfDevice:
                 f'close also failed ({close_result})', rx_result)
         if close_result < 0:
             raise_error('pybladerf_sync_rx_capture_close() close', close_result)
-        if rx_result == 0 and (not events_dispatched or
-                               self.__rx_dispatch_rejected_iq):
+        if (rx_result == 0 and
+                self.__rf_event_callback_errors.generation !=
+                callback_errors_before):
             samples.fill(0)
             raise_error(
-                'pybladerf_sync_rx_capture_close() RF events pending',
+                'pybladerf_sync_rx_capture_close() RF event callback failed',
                 cbladerf.BLADERF_ERR_UNEXPECTED)
         raise_error('pybladerf_sync_rx_capture_close() RX', rx_result)
 
@@ -3724,6 +3739,81 @@ cdef class PyBladerfDevice:
         result = cbladerf.bladerf_get_correction(self.__bladerf_device, channel, correction, &value)
         raise_error('pybladerf_get_correction()', result)
         return value
+
+    def pybladerf_set_rx_tracking_config(self, bbdc_enable, rfdc_enable,
+                                         qec_mask) -> None:
+        if not isinstance(qec_mask, int) or isinstance(qec_mask, bool) or \
+                qec_mask < 0 or qec_mask > 3:
+            raise ValueError('qec_mask must be an integer in [0, 3]')
+        result = cbladerf.bladerf_set_rx_tracking_config(
+            self.__bladerf_device, bool(bbdc_enable), bool(rfdc_enable),
+            <uint8_t> qec_mask)
+        _dispatch_rf_events_then_raise(
+            self, 'pybladerf_set_rx_tracking_config()', result)
+
+    def pybladerf_set_bist_tone(self, mode, frequency_hz, level_db,
+                                channel_mask=0) -> None:
+        mode = _reject_boolean_enum(mode, 'mode')
+        if mode not in (cbladerf.BLADERF_BIST_TONE_DISABLE,
+                        cbladerf.BLADERF_BIST_TONE_TX,
+                        cbladerf.BLADERF_BIST_TONE_RX):
+            raise ValueError('mode must select BIST disable, TX, or RX')
+        frequency_hz = self.__validate_uint32(frequency_hz, 'frequency_hz')
+        level_db = self.__validate_uint32(level_db, 'level_db')
+        channel_mask = self.__validate_uint32(channel_mask, 'channel_mask')
+        if channel_mask > 0x0f:
+            raise ValueError('channel_mask must fit four channel-data bits')
+        result = cbladerf.bladerf_set_bist_tone(
+            self.__bladerf_device, <cbladerf.bladerf_bist_tone_mode>mode,
+            frequency_hz, level_db, <uint8_t>channel_mask)
+        _dispatch_rf_events_then_raise(self, 'pybladerf_set_bist_tone()',
+                                       result)
+
+    def pybladerf_get_rx_tracking_config(self) -> tuple[bool, bool, int]:
+        cdef c_bool bbdc_enable
+        cdef c_bool rfdc_enable
+        cdef uint8_t qec_mask
+        result = cbladerf.bladerf_get_rx_tracking_config(
+            self.__bladerf_device, &bbdc_enable, &rfdc_enable, &qec_mask)
+        raise_error('pybladerf_get_rx_tracking_config()', result)
+        return bool(bbdc_enable), bool(rfdc_enable), qec_mask
+
+    def pybladerf_get_rx_bbdc_tracking_words(self, channel) -> tuple[int, int]:
+        """Read the latched raw 15-bit BB-DC tracking I/Q words for RX1/RX2."""
+        cdef uint16_t i_word
+        cdef uint16_t q_word
+        channel = _validate_channel(channel)
+        if channel not in (PYBLADERF_CHANNEL_RX(0), PYBLADERF_CHANNEL_RX(1)):
+            raise ValueError('BB-DC tracking words require RX1 or RX2 channel')
+        result = cbladerf.bladerf_get_rx_bbdc_tracking_words(
+            self.__bladerf_device, channel, &i_word, &q_word)
+        raise_error('pybladerf_get_rx_bbdc_tracking_words()', result)
+        return i_word, q_word
+
+    def pybladerf_set_rx_corrections_bypass(self, bypass) -> None:
+        result = cbladerf.bladerf_set_rx_corrections_bypass(
+            self.__bladerf_device, bool(bypass))
+        _dispatch_rf_events_then_raise(
+            self, 'pybladerf_set_rx_corrections_bypass()', result)
+
+    def pybladerf_set_rx_qec_tracking(self, channel, enable) -> None:
+        channel = _validate_channel(channel)
+        if channel not in (PYBLADERF_CHANNEL_RX(0), PYBLADERF_CHANNEL_RX(1)):
+            raise ValueError('QEC tracking requires RX1 or RX2 channel')
+        result = cbladerf.bladerf_set_rx_qec_tracking(
+            self.__bladerf_device, channel, bool(enable))
+        _dispatch_rf_events_then_raise(
+            self, 'pybladerf_set_rx_qec_tracking()', result)
+
+    def pybladerf_get_rx_qec_tracking(self, channel) -> bool:
+        cdef c_bool enable
+        channel = _validate_channel(channel)
+        if channel not in (PYBLADERF_CHANNEL_RX(0), PYBLADERF_CHANNEL_RX(1)):
+            raise ValueError('QEC tracking requires RX1 or RX2 channel')
+        result = cbladerf.bladerf_get_rx_qec_tracking(
+            self.__bladerf_device, channel, &enable)
+        raise_error('pybladerf_get_rx_qec_tracking()', result)
+        return bool(enable)
 
     def pybladerf_interleave_stream_buffer(self, layout: pybladerf_channel_layout, data_format: pybladerf_format, buffer_size: int, samples: np.ndarray[Any, Any]) -> None:
         self.__validate_interleave_buffer(
@@ -4455,6 +4545,18 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_config_gpio_read()', result)
         return value
 
+    def pybladerf_config_gpio_write(self, value) -> None:
+        """Write the FPGA configuration GPIO register without RF event dispatch.
+
+        This low-level access is useful for diagnostics that must change the
+        FPGA RX source while preserving the current stream epoch. Normal
+        applications should use the typed RX mux API instead.
+        """
+        value = self.__validate_uint32(value, 'value')
+        result = cbladerf.bladerf_config_gpio_write_raw(
+            self.__bladerf_device, <uint32_t>value)
+        raise_error('pybladerf_config_gpio_write()', result)
+
     def pybladerf_get_rffe_control(self) -> int:
         """Read the RFFE control register (FPGA, not RFIC).
 
@@ -4468,6 +4570,69 @@ cdef class PyBladerfDevice:
         result = cbladerf.bladerf_get_rffe_control(self.__bladerf_device, &value)
         raise_error('pybladerf_get_rffe_control()', result)
         return value
+
+    def pybladerf_get_rx_fpga_iqcor_mask(self) -> int:
+        """Read FPGA RX ADC IQ correction enables: RX1 I/Q, then RX2 I/Q."""
+        cdef uint8_t mask
+        result = cbladerf.bladerf_get_rx_fpga_iqcor_mask(
+            self.__bladerf_device, &mask)
+        raise_error('pybladerf_get_rx_fpga_iqcor_mask()', result)
+        return mask
+
+    def pybladerf_set_rx_fpga_iqcor_mask(self, mask) -> None:
+        """Set FPGA RX ADC IQ correction enables using a four-bit mask."""
+        mask = self.__validate_uint8(mask, 'mask')
+        if mask > 0x0f:
+            raise ValueError('mask must be in the range 0..15')
+        result = cbladerf.bladerf_set_rx_fpga_iqcor_mask(
+            self.__bladerf_device, <uint8_t>mask)
+        self.pybladerf_dispatch_rf_events()
+        raise_error('pybladerf_set_rx_fpga_iqcor_mask()', result)
+
+    def pybladerf_get_rx_fpga_adc_chan_regs(self, ch) -> tuple:
+        """Read FPGA RX ADC channel registers (CNTRL, CNTRL_1 DC filter, CNTRL_2 IQ coefficients, CNTRL_3); ch 0..3 = RX1 I/Q, RX2 I/Q."""
+        cdef uint32_t regs[4]
+        ch = self.__validate_uint8(ch, 'ch')
+        result = cbladerf.bladerf_get_rx_fpga_adc_chan_regs(
+            self.__bladerf_device, <uint8_t>ch, regs)
+        raise_error('pybladerf_get_rx_fpga_adc_chan_regs()', result)
+        return (regs[0], regs[1], regs[2], regs[3])
+
+    def pybladerf_get_rx_fpga_dcfilt_mask(self) -> int:
+        """Read FPGA RX ADC DC-filter enables: RX1 I/Q, then RX2 I/Q."""
+        cdef uint8_t mask
+        result = cbladerf.bladerf_get_rx_fpga_dcfilt_mask(
+            self.__bladerf_device, &mask)
+        raise_error('pybladerf_get_rx_fpga_dcfilt_mask()', result)
+        return mask
+
+    def pybladerf_set_rx_fpga_dcfilt_mask(self, mask) -> None:
+        """Set FPGA RX ADC DC-filter enables using a four-bit mask."""
+        mask = self.__validate_uint8(mask, 'mask')
+        if mask > 0x0f:
+            raise ValueError('mask must be in the range 0..15')
+        result = cbladerf.bladerf_set_rx_fpga_dcfilt_mask(
+            self.__bladerf_device, <uint8_t>mask)
+        self.pybladerf_dispatch_rf_events()
+        raise_error('pybladerf_set_rx_fpga_dcfilt_mask()', result)
+
+    def pybladerf_get_rx_fpga_adc_channel_control(self) -> tuple[int, int, int, int]:
+        """Read ADC control words in RX1-I, RX1-Q, RX2-I, RX2-Q order."""
+        cdef uint32_t values[4]
+        result = cbladerf.bladerf_get_rx_fpga_adc_channel_control(
+            self.__bladerf_device, values)
+        raise_error('pybladerf_get_rx_fpga_adc_channel_control()', result)
+        return (values[0], values[1], values[2], values[3])
+
+    def pybladerf_set_rx_fpga_adc_enable_mask(self, mask) -> None:
+        """Enable FPGA RX ADC outputs with bits RX1-I/Q, then RX2-I/Q."""
+        mask = self.__validate_uint8(mask, 'mask')
+        if mask > 0x0f:
+            raise ValueError('mask must be in the range 0..15')
+        result = cbladerf.bladerf_set_rx_fpga_adc_enable_mask(
+            self.__bladerf_device, <uint8_t>mask)
+        self.pybladerf_dispatch_rf_events()
+        raise_error('pybladerf_set_rx_fpga_adc_enable_mask()', result)
 
     def pybladerf_set_rfic_register(self, address, value) -> None:
         """Write one RFIC (AD9361) register over SPI."""
