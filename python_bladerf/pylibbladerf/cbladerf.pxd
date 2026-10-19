@@ -518,12 +518,8 @@ cdef extern from 'libbladeRF.h' nogil:
         uint64_t freq
         double gain_corr
     
-    ctypedef enum gain_cal_state:
-        BLADERF_GAIN_CAL_UNINITIALIZED,
-        BLADERF_GAIN_CAL_LOADED,
-        BLADERF_GAIN_CAL_UNLOADED
-
     cdef struct bladerf_gain_cal_tbl:
+        bladerf_version version
         int ch
         c_bool enabled
         uint32_t n_entries
@@ -532,14 +528,18 @@ cdef extern from 'libbladeRF.h' nogil:
         bladerf_gain_cal_entry *entries
         int gain_target
         size_t file_path_len
-        char *filepath
-        gain_cal_state state
+        char *file_path
+        int state  # enum gain_cal_state, nested in the C struct (invisible to C++)
 
-    int bladerf_load_gain_calibration(bladerf *dev, int ch, char *cal_file_loc)
+    int bladerf_load_gain_calibration(bladerf *dev, int ch, const char *cal_file_loc)
 
     int bladerf_enable_gain_calibration(bladerf *dev, int ch, c_bool en)
 
-    int bladerf_get_gain_calibration(bladerf *dev, int ch, bladerf_gain_cal_tbl *tbl)
+    int bladerf_get_gain_calibration(bladerf *dev, int ch, const bladerf_gain_cal_tbl **tbl)
+
+    int bladerf_get_gain_calibration_copy(bladerf *dev, int ch, bladerf_gain_cal_tbl *copy)
+
+    void bladerf_free_gain_calibration_copy(bladerf_gain_cal_tbl *copy)
 
     int bladerf_get_gain_target(bladerf *dev, int ch, int *gain_target)
 

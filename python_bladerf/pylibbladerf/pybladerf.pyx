@@ -4691,6 +4691,44 @@ cdef class PyBladerfDevice:
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rfic_tx_fir()', result)
 
+    def pybladerf_load_gain_calibration(self, channel, cal_file: str) -> None:
+        """Load a gain calibration table (CSV or binary) for `channel`."""
+        path = cal_file.encode('utf-8')
+        result = cbladerf.bladerf_load_gain_calibration(self.__bladerf_device, channel, path)
+        self.pybladerf_dispatch_rf_events()
+        raise_error('pybladerf_load_gain_calibration()', result)
+
+    def pybladerf_enable_gain_calibration(self, channel, enable: bool) -> None:
+        result = cbladerf.bladerf_enable_gain_calibration(self.__bladerf_device, channel, enable)
+        self.pybladerf_dispatch_rf_events()
+        raise_error('pybladerf_enable_gain_calibration()', result)
+
+    def pybladerf_get_gain_calibration(self, channel) -> dict:
+        """Snapshot of the loaded table (library-owned copy, freed here)."""
+        cdef cbladerf.bladerf_gain_cal_tbl tbl
+        memset(&tbl, 0, sizeof(tbl))
+        result = cbladerf.bladerf_get_gain_calibration_copy(self.__bladerf_device, channel, &tbl)
+        raise_error('pybladerf_get_gain_calibration()', result)
+        try:
+            return {
+                'channel': tbl.ch,
+                'enabled': bool(tbl.enabled),
+                'state': int(tbl.state),
+                'start_freq': tbl.start_freq,
+                'stop_freq': tbl.stop_freq,
+                'gain_target': tbl.gain_target,
+                'file_path': tbl.file_path.decode('utf-8') if tbl.file_path != NULL else None,
+                'entries': [(tbl.entries[i].freq, tbl.entries[i].gain_corr) for i in range(tbl.n_entries)],
+            }
+        finally:
+            cbladerf.bladerf_free_gain_calibration_copy(&tbl)
+
+    def pybladerf_get_gain_target(self, channel) -> int:
+        cdef int gain_target
+        result = cbladerf.bladerf_get_gain_target(self.__bladerf_device, channel, &gain_target)
+        raise_error('pybladerf_get_gain_target()', result)
+        return gain_target
+
     def pybladerf_get_pll_lock_state(self) -> bool:
         cdef c_bool locked
         result = cbladerf.bladerf_get_pll_lock_state(self.__bladerf_device, &locked)
