@@ -1221,6 +1221,9 @@ class PYBLADERF_ERR_NOT_INIT(PYBLADERF_ERR):
 class PYBLADERF_ERR_ABORTED(PYBLADERF_ERR):
     '''Operation aborted because the device is closing'''
 
+class PYBLADERF_ERR_RX_HOST_STARVED(PYBLADERF_ERR):
+    '''RX transition failed: the host did not drain samples (FPGA GPIF timeout). Data lost, device healthy, a new transition recovers'''
+
 cdef dict PYBLADERF_ERROR_MAP = {
     -1: PYBLADERF_ERR_UNEXPECTED,
     -2: PYBLADERF_ERR_RANGE,
@@ -1242,6 +1245,7 @@ cdef dict PYBLADERF_ERROR_MAP = {
     -18: PYBLADERF_ERR_WOULD_BLOCK,
     -19: PYBLADERF_ERR_NOT_INIT,
     cbladerf.BLADERF_ERR_ABORTED: PYBLADERF_ERR_ABORTED,
+    cbladerf.BLADERF_ERR_RX_HOST_STARVED: PYBLADERF_ERR_RX_HOST_STARVED,
 }
 
 def raise_error(message: str, err: int) -> None:

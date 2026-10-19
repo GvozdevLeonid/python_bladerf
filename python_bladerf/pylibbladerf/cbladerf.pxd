@@ -53,6 +53,7 @@ cdef extern from 'libbladeRF.h' nogil:
     const int BLADERF_ERR_WOULD_BLOCK
     const int BLADERF_ERR_CALLBACK
     const int BLADERF_ERR_ABORTED
+    const int BLADERF_ERR_RX_HOST_STARVED
 
     cdef struct bladerf:
         pass
