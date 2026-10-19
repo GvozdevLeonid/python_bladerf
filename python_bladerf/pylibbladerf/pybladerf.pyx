@@ -929,8 +929,23 @@ def _rf_event_registration_cursor(cursor: int, tail_result: dict) -> int:
 
 
 def _rf_event_dispatch_request(dispatching: bool) -> tuple[bool, bool]:
-    """Return (may_dispatch, pending) for a recursive event-drain request."""
+    """Return (may_dispatch, pending) for a recursive event-drain request.
+
+    ``dispatching`` must mean "the calling thread is the active dispatcher"
+    (a callback re-entering the wrapper). A dispatch running on another
+    thread is not recursion: treating it as such made the caller report a
+    pending batch and also flagged the other thread's batch as pending.
+    """
     return (False, True) if dispatching else (True, False)
+
+
+def _acquire_rf_event_dispatch(lock, wait: bool) -> bool:
+    """Take the dispatch lock; with ``wait`` block behind a concurrent batch.
+
+    A waiting caller must not hold any lock that an RF event callback takes;
+    otherwise the dispatcher's callback and this caller wait on each other.
+    """
+    return lock.acquire(True) if wait else lock.acquire(False)
 
 
 def _rf_event_completion_failed(error_generation_before: int,
@@ -3109,7 +3124,16 @@ cdef class PyBladerfDevice:
                                       else None)}
 
     def pybladerf_dispatch_rf_events(self,
-                                     capture_close: bool = False) -> bool:
+                                     capture_close: bool = False,
+                                     wait: bool = False) -> bool:
+        """Deliver pending native RF events to subscribers.
+
+        Returns False when this call could not establish that every event up
+        to now was delivered without callback failure. ``wait=True`` blocks
+        behind a batch another thread is delivering and then drains the rest
+        itself; use it only from a thread that holds no lock taken by an RF
+        event callback. Re-entry from a callback never waits.
+        """
         # Do not consume the library's event history merely because an API
         # call completed. Without a subscriber, callers must still be able to
         # retrieve those events later with pybladerf_rf_events_since(); the
@@ -3127,15 +3151,17 @@ cdef class PyBladerfDevice:
         # events. Suppress that recursive drain so a newly appended event
         # cannot overtake the remainder of the current batch.
         may_dispatch, pending = _rf_event_dispatch_request(
-            self.__rf_event_dispatching)
+            self.__rf_event_dispatching and
+            self.__rf_event_dispatch_thread_id == threading.get_ident())
         if not may_dispatch:
             self.__rf_event_dispatch_pending = pending
             return False
-        # If another thread is running user callback code, an API-completion
-        # dispatch must not wait behind it. In particular, a blocked callback
-        # may be waiting for a lock held by the thread returning from sync_rx.
-        # The poller will drain any events left behind on its next pass.
-        if not self.__rf_event_dispatch_lock.acquire(False):
+        # Without ``wait`` a completion dispatch does not queue behind another
+        # thread's batch: its caller may hold a lock that the running
+        # callback is waiting for (a delivery commit that re-drains under
+        # its own validity lock). The poller drains what is left behind.
+        if not _acquire_rf_event_dispatch(self.__rf_event_dispatch_lock,
+                                          wait):
             return False
         self.__rf_event_dispatch_pending = pending
         self.__rf_event_dispatching = True
@@ -4322,28 +4348,50 @@ cdef class PyBladerfDevice:
         cdef unsigned int c_timeout_ms = <unsigned int> timeout_ms
         cdef void *c_samples_ptr = <void*> <uintptr_t> samples.ctypes.data
         cdef int result
-        cdef bint events_dispatched
 
         with nogil:
             result = cbladerf.bladerf_sync_rx(self.__bladerf_device, c_samples_ptr, c_num_samples, c_metadata_ptr, c_timeout_ms)
+        self._complete_sync_rx(result, samples, num_samples)
+
+    def _complete_sync_rx(self, int result, samples, num_samples) -> None:
+        """Decide whether a returned sync_rx block may reach the caller.
+
+        The block is already in ``samples``; what is still open is whether an
+        RF event recorded before this decision revokes it. If another thread
+        (the event poller, or a second reader) is delivering a batch right
+        now, wait for that batch to finish and then drain the rest here, so
+        the decision always covers every event up to this point. Refusing
+        instead turned a routine poller tick into a spurious failure of a
+        valid read once the event read stopped holding the GIL.
+
+        Waiting is deadlock-free as long as sync_rx is not called while
+        holding a lock that an RF event callback takes; a callback that
+        itself calls sync_rx re-enters as the active dispatcher and does
+        not wait.
+        """
+        cdef bint events_dispatched
         if result != 0:
             # sync_rx can return an error after copying a valid prefix. The
             # Python API raises below, so never leave an ambiguous partial
             # block in a caller-owned array on that failure path.
             _clear_sync_rx_output(samples, num_samples)
         try:
-            events_dispatched = self.pybladerf_dispatch_rf_events()
+            events_dispatched = self.pybladerf_dispatch_rf_events(
+                wait=(result == 0))
         except BaseException:
             if result == 0:
                 _clear_sync_rx_output(samples, num_samples)
             raise
-        if result == 0 and (not events_dispatched or
-                            self.pybladerf_rx_delivery_revoked()):
-            # A recursive/concurrent event callback has not finished the
-            # invalidity batch yet, or its completed batch revoked RX IQ. Do
+        if result == 0 and not events_dispatched:
+            # Called from an RF event callback (its own batch is still being
+            # delivered), or a subscriber failed on part of the history. Do
             # not return the native output buffer as application-valid data.
             _clear_sync_rx_output(samples, num_samples)
             raise_error('pybladerf_sync_rx() RF events pending',
+                        cbladerf.BLADERF_ERR_UNEXPECTED)
+        if result == 0 and self.pybladerf_rx_delivery_revoked():
+            _clear_sync_rx_output(samples, num_samples)
+            raise_error('pybladerf_sync_rx() RX delivery revoked by RF events',
                         cbladerf.BLADERF_ERR_UNEXPECTED)
         raise_error('pybladerf_sync_rx()', result)
 
