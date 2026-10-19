@@ -2246,7 +2246,8 @@ ELSE:
         cdef int _device_count
 
         def __cinit__(self):
-            self._device_count = cbladerf.bladerf_get_device_list(&self.__bladerf_device_list)
+            with nogil:
+                self._device_count = cbladerf.bladerf_get_device_list(&self.__bladerf_device_list)
 
         def __dealloc__(self):
             if self.__bladerf_device_list != NULL:
@@ -2725,7 +2726,8 @@ cdef class PyBladerfDevice:
             if <size_t> self.__bladerf_device in global_callbacks.keys():
                 global_callbacks.pop(<size_t> self.__bladerf_device)
 
-            cbladerf.bladerf_close(self.__bladerf_device)
+            with nogil:
+                cbladerf.bladerf_close(self.__bladerf_device)
             self.__bladerf_device = NULL
 
     def _begin_async_stream_creation(self) -> None:
@@ -2809,7 +2811,8 @@ cdef class PyBladerfDevice:
                     if <size_t> self.__bladerf_device in global_callbacks.keys():
                         global_callbacks.pop(<size_t> self.__bladerf_device)
 
-                    cbladerf.bladerf_close(self.__bladerf_device)
+                    with nogil:
+                        cbladerf.bladerf_close(self.__bladerf_device)
                     self.__bladerf_device = NULL
                 self.__rf_event_callbacks.clear()
 
@@ -2825,67 +2828,106 @@ cdef class PyBladerfDevice:
                 self.__stream_callback_thread_ids.discard(thread_id)
 
     def pybladerf_get_devinfo(self) -> pybladerf_devinfo:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_devinfo * _ng_a1
         cdef pybladerf_devinfo info = pybladerf_devinfo()
-        result = cbladerf.bladerf_get_devinfo(self.__bladerf_device, info.get_ptr())
+        _ng_a1 = info.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_devinfo(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         raise_error('pybladerf_get_devinfo()', result)
         return info
 
     cdef cbladerf.bladerf_backendinfo pybladerf_get_backendinfo(self):
+        cdef int _ng_rc
         cdef cbladerf.bladerf_backendinfo info
-        result = cbladerf.bladerf_get_backendinfo(self.__bladerf_device, &info)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_backendinfo(self.__bladerf_device, &info)
+        result = _ng_rc
         raise_error('pybladerf_get_backendinfo()', result)
         return info
 
     def pybladerf_get_serial(self) -> str:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_serial serial
-        result = cbladerf.bladerf_get_serial_struct(self.__bladerf_device, &serial)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_serial_struct(self.__bladerf_device, &serial)
+        result = _ng_rc
         raise_error('pybladerf_get_serial_struct()', result)
         return serial.serial.decode('utf-8')
 
     def pybladerf_get_fpga_size(self) -> pybladerf_fpga_size:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_fpga_size size
-        result = cbladerf.bladerf_get_fpga_size(self.__bladerf_device, &size)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_fpga_size(self.__bladerf_device, &size)
+        result = _ng_rc
         raise_error('pybladerf_get_fpga_size()', result)
         return pybladerf_fpga_size(size)
 
     def pybladerf_get_fpga_bytes(self) -> int:
+        cdef int _ng_rc
         cdef size_t size
-        result = cbladerf.bladerf_get_fpga_bytes(self.__bladerf_device, &size)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_fpga_bytes(self.__bladerf_device, &size)
+        result = _ng_rc
         raise_error('pybladerf_get_fpga_bytes()', result)
         return size
 
     def pybladerf_get_flash_size(self) -> tuple[int, bool]:
+        cdef int _ng_rc
         cdef uint32_t size
         cdef c_bool is_guess
-        result = cbladerf.bladerf_get_flash_size(self.__bladerf_device, &size, &is_guess)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_flash_size(self.__bladerf_device, &size, &is_guess)
+        result = _ng_rc
         raise_error('pybladerf_get_flash_size()', result)
         return size, is_guess
 
     def pybladerf_fw_version(self) -> pybladerf_version:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_version * _ng_a1
         cdef pybladerf_version version = pybladerf_version()
-        result = cbladerf.bladerf_fw_version(self.__bladerf_device, version.get_ptr())
+        _ng_a1 = version.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_fw_version(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         raise_error('pybladerf_fw_version()', result)
         return version
 
     def pybladerf_is_fpga_configured(self) -> bool:
-        result = cbladerf.bladerf_is_fpga_configured(self.__bladerf_device)
+        cdef int _ng_rc
+        with nogil:
+            _ng_rc = cbladerf.bladerf_is_fpga_configured(self.__bladerf_device)
+        result = _ng_rc
         raise_error('pybladerf_is_fpga_configured()', result)
         return result
 
     def pybladerf_fpga_version(self) -> pybladerf_version:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_version * _ng_a1
         cdef pybladerf_version version = pybladerf_version()
-        result = cbladerf.bladerf_fpga_version(self.__bladerf_device, version.get_ptr())
+        _ng_a1 = version.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_fpga_version(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         raise_error('pybladerf_fpga_version()', result)
         return version
 
     def pybladerf_get_fpga_source(self) -> pybladerf_fpga_source:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_fpga_source source
-        result = cbladerf.bladerf_get_fpga_source(self.__bladerf_device, &source)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_fpga_source(self.__bladerf_device, &source)
+        result = _ng_rc
         raise_error('pybladerf_get_fpga_source()', result)
         return pybladerf_fpga_source(source)
 
     def pybladerf_device_speed(self) -> pybladerf_dev_speed:
-        return pybladerf_dev_speed(cbladerf.bladerf_device_speed(self.__bladerf_device))
+        cdef cbladerf.bladerf_dev_speed _ng_speed
+        with nogil:
+            _ng_speed = cbladerf.bladerf_device_speed(self.__bladerf_device)
+        return pybladerf_dev_speed(_ng_speed)
 
     def pybladerf_get_board_name(self) -> str:
         return cbladerf.bladerf_get_board_name(self.__bladerf_device).decode('utf-8')
@@ -2895,8 +2937,15 @@ cdef class PyBladerfDevice:
         return cbladerf.bladerf_get_channel_count(self.__bladerf_device, direction)
 
     def pybladerf_set_gain(self, channel, gain) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef int _ng_a2
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_set_gain(self.__bladerf_device, channel, gain)
+        _ng_a1 = channel
+        _ng_a2 = gain
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_gain(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_gain()', result)
 
@@ -3005,6 +3054,7 @@ cdef class PyBladerfDevice:
                 self.__rf_event_dispatching = False
 
     def pybladerf_rf_events_since(self, after_sequence=None) -> dict:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_rf_event events[64]
         cdef uint32_t count = 0
         cdef uint64_t next_sequence = 0
@@ -3013,9 +3063,9 @@ cdef class PyBladerfDevice:
         cdef list items = []
         cdef uint64_t cursor = self.__rf_event_cursor if after_sequence is None else after_sequence
         cdef cbladerf.bladerf_rf_event *event
-        result = cbladerf.bladerf_rf_events_get_since(
-            self.__bladerf_device, cursor, events, 64, &count,
-            &next_sequence, &complete)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_rf_events_get_since(self.__bladerf_device, cursor, events, 64, &count, &next_sequence, &complete)
+        result = _ng_rc
         if result != 0 and complete:
             raise_error('pybladerf_rf_events_since()', result)
         for i in range(count):
@@ -3169,20 +3219,29 @@ cdef class PyBladerfDevice:
         self.__rf_event_dispatch_lock.release()
 
     def pybladerf_get_gain(self, channel) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef int gain
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_gain(self.__bladerf_device, channel, &gain)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain(self.__bladerf_device, _ng_a1, &gain)
+        result = _ng_rc
         raise_error('pybladerf_get_gain()', result)
         return gain
 
     def pybladerf_get_rfic_register(self, address) -> int:
         """Read one AD9361 register for RF state diagnosis."""
+        cdef int _ng_rc
+        cdef uint16_t _ng_a1
         cdef uint8_t val
         address = self.__validate_uint16(address, 'address')
         if address > 0x3FF:
             raise ValueError('address must fit the AD9361 10-bit register map')
-        result = cbladerf.bladerf_get_rfic_register(
-            self.__bladerf_device, address, &val)
+        _ng_a1 = address
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rfic_register(self.__bladerf_device, _ng_a1, &val)
+        result = _ng_rc
         raise_error('pybladerf_get_rfic_register()', result)
         return val
 
@@ -3203,6 +3262,9 @@ cdef class PyBladerfDevice:
         пізній перший transfer буде withheld. RF_REQUIRE_RX_X2_HOST_DATA
         вимагає RX_X2 stream і не дозволяє RX_X1 sync/async конфігурацію;
         waiter завершується тільки після першого валідованого RX_X2 META."""
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef int _ng_a2
         cdef cbladerf.bladerf_rx_transition_request request
         cdef uint32_t transaction_id
         cdef cbladerf.bladerf_quick_tune *quick_tune_ptr = NULL
@@ -3222,12 +3284,15 @@ cdef class PyBladerfDevice:
             if not isinstance(quick_tune, pybladerf_quick_tune):
                 raise TypeError("quick_tune must be pybladerf_quick_tune or None")
             quick_tune_ptr = (<pybladerf_quick_tune>quick_tune).get_ptr()
-            result = cbladerf.bladerf_rx_transition_begin_quick_tune(
-                self.__bladerf_device, channel, &request, quick_tune_ptr,
-                &transaction_id)
+            _ng_a1 = channel
+            with nogil:
+                _ng_rc = cbladerf.bladerf_rx_transition_begin_quick_tune(self.__bladerf_device, _ng_a1, &request, quick_tune_ptr, &transaction_id)
+            result = _ng_rc
         else:
-            result = cbladerf.bladerf_rx_transition_begin(
-                self.__bladerf_device, channel, &request, &transaction_id)
+            _ng_a2 = channel
+            with nogil:
+                _ng_rc = cbladerf.bladerf_rx_transition_begin(self.__bladerf_device, _ng_a2, &request, &transaction_id)
+            result = _ng_rc
 
         # begin can append CONFIG_ACCEPTED and terminal failure events before
         # returning an error (for example, an FPGA epoch ARM failure). Drain
@@ -3243,9 +3308,13 @@ cdef class PyBladerfDevice:
 
     def pybladerf_rx_capture_close(self, channel) -> None:
         """Revoke the certified finite-capture epoch and close the FPGA RX gate."""
+        cdef int _ng_rc
+        cdef int _ng_a1
         channel = _validate_rx_channel(channel)
-        result = cbladerf.bladerf_rx_capture_close(
-            self.__bladerf_device, channel)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_rx_capture_close(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_rx_capture_close()', result)
 
@@ -3335,6 +3404,9 @@ cdef class PyBladerfDevice:
         НІКОЛИ не трактувати як "ймовірно валідні дані" (ADR §Заборонений
         wait). Повертає останню подію як dict (host_monotonic_ns,
         fpga_state, event_type, error_code, etc)."""
+        cdef int _ng_rc
+        cdef uint32_t _ng_a1
+        cdef uint32_t _ng_a2
         cdef cbladerf.bladerf_rf_event final_event
         cdef unsigned int callback_errors_before
 
@@ -3342,8 +3414,11 @@ cdef class PyBladerfDevice:
             transaction_id, 'transaction_id', True)
         timeout_ms = self.__validate_uint32(timeout_ms, 'timeout_ms')
         callback_errors_before = self.__rf_event_callback_errors.generation
-        result = cbladerf.bladerf_rx_transition_wait(
-            self.__bladerf_device, transaction_id, &final_event, timeout_ms)
+        _ng_a1 = transaction_id
+        _ng_a2 = timeout_ms
+        with nogil:
+            _ng_rc = cbladerf.bladerf_rx_transition_wait(self.__bladerf_device, _ng_a1, &final_event, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         if result == 0 and _rf_event_completion_failed(
                 callback_errors_before,
@@ -3387,6 +3462,8 @@ cdef class PyBladerfDevice:
         буде False, якщо транзакція ще не завершена або її початок/кінець
         витіснено з обмеженого C-кольца.
         """
+        cdef int _ng_rc
+        cdef uint32_t _ng_a1
         cdef cbladerf.bladerf_rf_event events[64]
         cdef uint32_t event_count = 0
         cdef cbladerf.c_bool history_complete = False
@@ -3397,9 +3474,10 @@ cdef class PyBladerfDevice:
         transaction_id = self.__validate_uint32(
             transaction_id, 'transaction_id', True)
 
-        result = cbladerf.bladerf_rx_transition_get_events(
-            self.__bladerf_device, transaction_id, events, 64,
-            &event_count, &history_complete)
+        _ng_a1 = transaction_id
+        with nogil:
+            _ng_rc = cbladerf.bladerf_rx_transition_get_events(self.__bladerf_device, _ng_a1, events, 64, &event_count, &history_complete)
+        result = _ng_rc
         # The C API reports the required count (which may exceed capacity)
         # and returns BLADERF_ERR_MEM while still copying the bounded prefix.
         # Keep that prefix for diagnostics, but never expose it as a complete
@@ -3449,11 +3527,15 @@ cdef class PyBladerfDevice:
         `device_duration_ticks` is a raw module time-tamer delta and is
         separate from host-monotonic USB OUT/IN event timestamps.
         """
+        cdef int _ng_rc
+        cdef uint32_t _ng_a1
         cdef cbladerf.bladerf_rx_transition_nios_timing timing
         transaction_id = self.__validate_uint32(
             transaction_id, 'transaction_id', True)
-        result = cbladerf.bladerf_rx_transition_get_nios_timing(
-            self.__bladerf_device, transaction_id, &timing)
+        _ng_a1 = transaction_id
+        with nogil:
+            _ng_rc = cbladerf.bladerf_rx_transition_get_nios_timing(self.__bladerf_device, _ng_a1, &timing)
+        result = _ng_rc
         raise_error('pybladerf_rx_transition_get_nios_timing()', result)
         return {
             'transaction_retained': bool(timing.transaction_retained),
@@ -3463,77 +3545,145 @@ cdef class PyBladerfDevice:
         }
 
     def pybladerf_get_rfic_temperature(self) -> float:
+        cdef int _ng_rc
         cdef float val
-        result = cbladerf.bladerf_get_rfic_temperature(
-            self.__bladerf_device, &val)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rfic_temperature(self.__bladerf_device, &val)
+        result = _ng_rc
         raise_error('pybladerf_get_rfic_temperature()', result)
         return val
 
     def pybladerf_set_gain_mode(self, channel, mode) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef cbladerf.bladerf_gain_mode _ng_a2
         channel = _validate_channel(channel)
         mode = _reject_boolean_enum(mode, 'mode')
-        result = cbladerf.bladerf_set_gain_mode(self.__bladerf_device, channel, mode)
+        _ng_a1 = channel
+        _ng_a2 = mode
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_gain_mode(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_gain_mode()', result)
 
     def pybladerf_get_gain_mode(self, channel) -> pybladerf_gain_mode:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef cbladerf.bladerf_gain_mode mode
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_gain_mode(self.__bladerf_device, channel, &mode)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain_mode(self.__bladerf_device, _ng_a1, &mode)
+        result = _ng_rc
         raise_error('pybladerf_get_gain_mode()', result)
         return pybladerf_gain_mode(mode)
 
     def pybladerf_get_gain_modes(self, channel) -> list[pybladerf_gain_mode]:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef const cbladerf.bladerf_gain_modes *modes_ptr
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_gain_modes(self.__bladerf_device, channel, &modes_ptr)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain_modes(self.__bladerf_device, _ng_a1, &modes_ptr)
+        result = _ng_rc
         raise_error('pybladerf_get_gain_modes()', result)
         return [pybladerf_gain_mode(modes_ptr[i].mode) for i in range(result)]
 
     def pybladerf_get_gain_range(self, channel) -> pybladerf_range:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const cbladerf.bladerf_range ** _ng_a2
         gain_range = pybladerf_range()
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_gain_range(self.__bladerf_device, channel, gain_range.get_double_ptr())
+        _ng_a1 = channel
+        _ng_a2 = gain_range.get_double_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain_range(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         raise_error('pybladerf_get_gain_range()', result)
         return gain_range
 
     def pybladerf_set_gain_stage(self, channel, stage, gain) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const char * _ng_a2
+        cdef int _ng_a3
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_set_gain_stage(self.__bladerf_device, channel, stage.encode('utf-8'), gain)
+        _ng_a1 = channel
+        _ng_b2 = stage.encode('utf-8')
+        _ng_a2 = _ng_b2
+        _ng_a3 = gain
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_gain_stage(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_gain_stage()', result)
 
     def pybladerf_get_gain_stage(self, channel, stage) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const char * _ng_a2
         cdef int gain
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_gain_stage(self.__bladerf_device, channel, stage.encode('utf-8'), &gain)
+        _ng_a1 = channel
+        _ng_b2 = stage.encode('utf-8')
+        _ng_a2 = _ng_b2
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain_stage(self.__bladerf_device, _ng_a1, _ng_a2, &gain)
+        result = _ng_rc
         raise_error('pybladerf_get_gain_stage()', result)
         return gain
 
     def pybladerf_get_gain_stage_range(self, channel, stage) -> pybladerf_range:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const char * _ng_a2
+        cdef const cbladerf.bladerf_range ** _ng_a3
         gain_stage_range = pybladerf_range()
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_gain_stage_range(self.__bladerf_device, channel, stage.encode('utf-8'), gain_stage_range.get_double_ptr())
+        _ng_a1 = channel
+        _ng_b2 = stage.encode('utf-8')
+        _ng_a2 = _ng_b2
+        _ng_a3 = gain_stage_range.get_double_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain_stage_range(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3)
+        result = _ng_rc
         raise_error('pybladerf_get_gain_stage_range()', result)
         return gain_stage_range
 
     def pybladerf_get_gain_stages(self, channel) -> list[str]:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef const char *stages_ptr[16]
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_gain_stages(self.__bladerf_device, channel, stages_ptr, 16)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain_stages(self.__bladerf_device, _ng_a1, stages_ptr, 16)
+        result = _ng_rc
         raise_error('pybladerf_get_gain_stages()', result)
         return [stages_ptr[i].decode('utf-8') for i in range(result)]
 
     def pybladerf_set_sample_rate(self, channel, sample_rate) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef unsigned int _ng_a2
         cdef unsigned int actual_sample_rate
         channel = _validate_channel(channel)
         sample_rate = self.__validate_uint32(sample_rate, 'sample_rate', True)
-        result = cbladerf.bladerf_set_sample_rate(self.__bladerf_device, channel, <unsigned int> sample_rate, &actual_sample_rate)
+        _ng_a1 = channel
+        _ng_a2 = <unsigned int> sample_rate
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_sample_rate(self.__bladerf_device, _ng_a1, _ng_a2, &actual_sample_rate)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_sample_rate()', result)
         return actual_sample_rate
 
     def pybladerf_set_rational_sample_rate(self, channel, integer, num, den) -> tuple[int, int, int]:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef cbladerf.bladerf_rational_rate rate
         cdef cbladerf.bladerf_rational_rate actual_sample_rate
 
@@ -3545,86 +3695,154 @@ cdef class PyBladerfDevice:
         rate.num = <uint64_t> num
         rate.den = <uint64_t> den
 
-        result = cbladerf.bladerf_set_rational_sample_rate(self.__bladerf_device, channel, &rate, &actual_sample_rate)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rational_sample_rate(self.__bladerf_device, _ng_a1, &rate, &actual_sample_rate)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rational_sample_rate()', result)
         return actual_sample_rate.integer, actual_sample_rate.num, actual_sample_rate.den
 
     def pybladerf_get_sample_rate(self, channel) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef unsigned int sample_rate
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_sample_rate(self.__bladerf_device, channel, &sample_rate)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_sample_rate(self.__bladerf_device, _ng_a1, &sample_rate)
+        result = _ng_rc
         raise_error('pybladerf_get_sample_rate()', result)
         return sample_rate
 
     def pybladerf_get_sample_rate_range(self, channel) -> pybladerf_range:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const cbladerf.bladerf_range ** _ng_a2
         sample_rate_range = pybladerf_range()
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_sample_rate_range(self.__bladerf_device, channel, sample_rate_range.get_double_ptr())
+        _ng_a1 = channel
+        _ng_a2 = sample_rate_range.get_double_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_sample_rate_range(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         raise_error('pybladerf_get_sample_rate_range()', result)
         return sample_rate_range
 
     def pybladerf_get_rational_sample_rate(self, channel) -> tuple[int, int, int]:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef cbladerf.bladerf_rational_rate rate
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_rational_sample_rate(self.__bladerf_device, channel, &rate)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rational_sample_rate(self.__bladerf_device, _ng_a1, &rate)
+        result = _ng_rc
         raise_error('pybladerf_get_rational_sample_rate()', result)
         return (rate.integer, rate.num, rate.den)
 
     def pybladerf_set_bandwidth(self, channel, bandwidth) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef unsigned int _ng_a2
         cdef unsigned int actual_bandwidth
         channel = _validate_channel(channel)
         bandwidth = self.__validate_uint32(bandwidth, 'bandwidth', True)
-        result = cbladerf.bladerf_set_bandwidth(self.__bladerf_device, channel, <unsigned int> bandwidth, &actual_bandwidth)
+        _ng_a1 = channel
+        _ng_a2 = <unsigned int> bandwidth
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_bandwidth(self.__bladerf_device, _ng_a1, _ng_a2, &actual_bandwidth)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_bandwidth()', result)
         return actual_bandwidth
 
     def pybladerf_get_bandwidth(self, channel) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef unsigned int bandwidth
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_bandwidth(self.__bladerf_device, channel, &bandwidth)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_bandwidth(self.__bladerf_device, _ng_a1, &bandwidth)
+        result = _ng_rc
         raise_error('pybladerf_get_bandwidth()', result)
         return bandwidth
 
     def pybladerf_get_bandwidth_range(self, channel) -> pybladerf_range:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const cbladerf.bladerf_range ** _ng_a2
         bandwidth_range = pybladerf_range()
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_bandwidth_range(self.__bladerf_device, channel, bandwidth_range.get_double_ptr())
+        _ng_a1 = channel
+        _ng_a2 = bandwidth_range.get_double_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_bandwidth_range(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         raise_error('pybladerf_get_bandwidth_range()', result)
         return bandwidth_range
 
     def pybladerf_select_band(self, channel, frequency) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef uint64_t _ng_a2
         channel = _validate_channel(channel)
         frequency = self.__validate_uint64(frequency, 'frequency', True)
-        result = cbladerf.bladerf_select_band(self.__bladerf_device, channel, <uint64_t> frequency)
+        _ng_a1 = channel
+        _ng_a2 = <uint64_t> frequency
+        with nogil:
+            _ng_rc = cbladerf.bladerf_select_band(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_select_band()', result)
 
     def pybladerf_set_frequency(self, channel, frequency) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef uint64_t _ng_a2
         channel = _validate_channel(channel)
         frequency = self.__validate_uint64(frequency, 'frequency', True)
-        result = cbladerf.bladerf_set_frequency(self.__bladerf_device, channel, <uint64_t> frequency)
+        _ng_a1 = channel
+        _ng_a2 = <uint64_t> frequency
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_frequency(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_frequency()', result)
 
     def pybladerf_get_frequency(self, channel) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef uint64_t frequency
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_frequency(self.__bladerf_device, channel, &frequency)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_frequency(self.__bladerf_device, _ng_a1, &frequency)
+        result = _ng_rc
         raise_error('pybladerf_get_frequency()', result)
         return frequency
 
     def pybladerf_get_frequency_range(self, channel) -> pybladerf_range:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const cbladerf.bladerf_range ** _ng_a2
         frequency_range = pybladerf_range()
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_frequency_range(self.__bladerf_device, channel, frequency_range.get_double_ptr())
+        _ng_a1 = channel
+        _ng_a2 = frequency_range.get_double_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_frequency_range(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         raise_error('pybladerf_get_frequency_range()', result)
         return frequency_range
 
     def pybladerf_get_loopback_modes(self) -> list[pybladerf_loopback]:
+        cdef int _ng_rc
         cdef const cbladerf.bladerf_loopback_modes *modes_ptr
-        result = cbladerf.bladerf_get_loopback_modes(self.__bladerf_device, &modes_ptr)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_loopback_modes(self.__bladerf_device, &modes_ptr)
+        result = _ng_rc
         raise_error('pybladerf_get_loopback_modes()', result)
         return [pybladerf_loopback(modes_ptr[i].mode) for i in range(result)]
 
@@ -3633,49 +3851,95 @@ cdef class PyBladerfDevice:
         return cbladerf.bladerf_is_loopback_mode_supported(self.__bladerf_device, mode)
 
     def pybladerf_set_loopback(self, lb) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_loopback _ng_a1
         lb = _reject_boolean_enum(lb, 'loopback')
-        result = cbladerf.bladerf_set_loopback(self.__bladerf_device, lb)
+        _ng_a1 = lb
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_loopback(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_loopback()', result)
 
     def pybladerf_get_loopback(self) -> pybladerf_loopback:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_loopback lb
-        result = cbladerf.bladerf_get_loopback(self.__bladerf_device, &lb)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_loopback(self.__bladerf_device, &lb)
+        result = _ng_rc
         raise_error('pybladerf_get_loopback()', result)
         return pybladerf_loopback(lb)
 
     def pybladerf_trigger_init(self, channel, trigger_signal) -> pybladerf_trigger:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef cbladerf.bladerf_trigger_signal _ng_a2
+        cdef cbladerf.bladerf_trigger * _ng_a3
         cdef pybladerf_trigger trigger = pybladerf_trigger()
         channel = _validate_channel(channel)
         trigger_signal = _reject_boolean_enum(trigger_signal, 'trigger_signal')
-        result = cbladerf.bladerf_trigger_init(self.__bladerf_device, channel, trigger_signal, trigger.get_ptr())
+        _ng_a1 = channel
+        _ng_a2 = trigger_signal
+        _ng_a3 = trigger.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_trigger_init(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3)
+        result = _ng_rc
         raise_error('pybladerf_trigger_init()', result)
         return trigger
 
     def pybladerf_trigger_arm(self, trigger: pybladerf_trigger, arm: bool) -> None:
-        result = cbladerf.bladerf_trigger_arm(self.__bladerf_device, trigger.get_ptr(), arm, <uint64_t> 0, <uint64_t> 0)
+        cdef int _ng_rc
+        cdef const cbladerf.bladerf_trigger * _ng_a1
+        cdef c_bool _ng_a2
+        cdef uint64_t _ng_a3
+        cdef uint64_t _ng_a4
+        _ng_a1 = trigger.get_ptr()
+        _ng_a2 = arm
+        _ng_a3 = <uint64_t> 0
+        _ng_a4 = <uint64_t> 0
+        with nogil:
+            _ng_rc = cbladerf.bladerf_trigger_arm(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3, _ng_a4)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(self, 'pybladerf_trigger_arm()', result)
 
     def pybladerf_trigger_fire(self, trigger: pybladerf_trigger) -> None:
-        result = cbladerf.bladerf_trigger_fire(self.__bladerf_device, trigger.get_ptr())
+        cdef int _ng_rc
+        cdef const cbladerf.bladerf_trigger * _ng_a1
+        _ng_a1 = trigger.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_trigger_fire(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(self, 'pybladerf_trigger_fire()', result)
 
     def pybladerf_trigger_state(self, trigger: pybladerf_trigger) -> tuple[bool, bool, bool]:
+        cdef int _ng_rc
+        cdef const cbladerf.bladerf_trigger * _ng_a1
         cdef c_bool is_armed, has_fired, fire_requested
         cdef uint64_t resv1, resv2
-        result = cbladerf.bladerf_trigger_state(self.__bladerf_device, trigger.get_ptr(), &is_armed, &has_fired, &fire_requested, &resv1, &resv2)
+        _ng_a1 = trigger.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_trigger_state(self.__bladerf_device, _ng_a1, &is_armed, &has_fired, &fire_requested, &resv1, &resv2)
+        result = _ng_rc
         raise_error('pybladerf_trigger_state()', result)
         return (is_armed, has_fired, fire_requested)
 
     def pybladerf_set_rx_mux(self, mux) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_rx_mux _ng_a1
         mux = _reject_boolean_enum(mux, 'mux')
-        result = cbladerf.bladerf_set_rx_mux(self.__bladerf_device, mux)
+        _ng_a1 = mux
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rx_mux(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rx_mux()', result)
 
     def pybladerf_get_rx_mux(self) -> pybladerf_rx_mux:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_rx_mux mux
-        result = cbladerf.bladerf_get_rx_mux(self.__bladerf_device, &mux)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_mux(self.__bladerf_device, &mux)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_mux()', result)
         return pybladerf_rx_mux(mux)
 
@@ -3705,19 +3969,35 @@ cdef class PyBladerfDevice:
         _dispatch_rf_events_then_raise(self, 'pybladerf_schedule_retune()', result)
 
     def pybladerf_cancel_scheduled_retunes(self, channel) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_cancel_scheduled_retunes(self.__bladerf_device, channel)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_cancel_scheduled_retunes(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(
             self, 'pybladerf_cancel_scheduled_retunes()', result)
 
     def pybladerf_get_quick_tune(self, channel) -> pybladerf_quick_tune:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef cbladerf.bladerf_quick_tune * _ng_a2
         cdef pybladerf_quick_tune quick_tune = pybladerf_quick_tune()
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_quick_tune(self.__bladerf_device, channel, quick_tune.get_ptr())
+        _ng_a1 = channel
+        _ng_a2 = quick_tune.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_quick_tune(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         raise_error('pybladerf_get_quick_tune()', result)
         return quick_tune
 
     def pybladerf_set_correction(self, channel, correction, value) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef cbladerf.bladerf_correction _ng_a2
+        cdef int16_t _ng_a3
         channel = _validate_channel(channel)
         correction = _reject_boolean_enum(correction, 'correction')
         if correction in (pybladerf_correction.PYBLADERF_CORR_DCOFF_I,
@@ -3732,31 +4012,55 @@ cdef class PyBladerfDevice:
                 raise ValueError('phase/gain correction must be in [-4096, 4096]')
         else:
             raise ValueError('unsupported correction type')
-        result = cbladerf.bladerf_set_correction(self.__bladerf_device, channel, correction, <int16_t> value)
+        _ng_a1 = channel
+        _ng_a2 = correction
+        _ng_a3 = <int16_t> value
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_correction(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_correction()', result)
 
     def pybladerf_get_correction(self, channel, correction) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef cbladerf.bladerf_correction _ng_a2
         cdef int16_t value
         channel = _validate_channel(channel)
         correction = _reject_boolean_enum(correction, 'correction')
-        result = cbladerf.bladerf_get_correction(self.__bladerf_device, channel, correction, &value)
+        _ng_a1 = channel
+        _ng_a2 = correction
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_correction(self.__bladerf_device, _ng_a1, _ng_a2, &value)
+        result = _ng_rc
         raise_error('pybladerf_get_correction()', result)
         return value
 
     def pybladerf_set_rx_tracking_config(self, bbdc_enable, rfdc_enable,
                                          qec_mask) -> None:
+        cdef int _ng_rc
+        cdef c_bool _ng_a1
+        cdef c_bool _ng_a2
+        cdef uint8_t _ng_a3
         if not isinstance(qec_mask, int) or isinstance(qec_mask, bool) or \
                 qec_mask < 0 or qec_mask > 3:
             raise ValueError('qec_mask must be an integer in [0, 3]')
-        result = cbladerf.bladerf_set_rx_tracking_config(
-            self.__bladerf_device, bool(bbdc_enable), bool(rfdc_enable),
-            <uint8_t> qec_mask)
+        _ng_a1 = bool(bbdc_enable)
+        _ng_a2 = bool(rfdc_enable)
+        _ng_a3 = <uint8_t> qec_mask
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rx_tracking_config(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(
             self, 'pybladerf_set_rx_tracking_config()', result)
 
     def pybladerf_set_bist_tone(self, mode, frequency_hz, level_db,
                                 channel_mask=0) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_bist_tone_mode _ng_a1
+        cdef uint32_t _ng_a2
+        cdef uint32_t _ng_a3
+        cdef uint8_t _ng_a4
         mode = _reject_boolean_enum(mode, 'mode')
         if mode not in (cbladerf.BLADERF_BIST_TONE_DISABLE,
                         cbladerf.BLADERF_BIST_TONE_TX,
@@ -3767,55 +4071,79 @@ cdef class PyBladerfDevice:
         channel_mask = self.__validate_uint32(channel_mask, 'channel_mask')
         if channel_mask > 0x0f:
             raise ValueError('channel_mask must fit four channel-data bits')
-        result = cbladerf.bladerf_set_bist_tone(
-            self.__bladerf_device, <cbladerf.bladerf_bist_tone_mode>mode,
-            frequency_hz, level_db, <uint8_t>channel_mask)
+        _ng_a1 = <cbladerf.bladerf_bist_tone_mode>mode
+        _ng_a2 = frequency_hz
+        _ng_a3 = level_db
+        _ng_a4 = <uint8_t>channel_mask
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_bist_tone(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3, _ng_a4)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(self, 'pybladerf_set_bist_tone()',
                                        result)
 
     def pybladerf_get_rx_tracking_config(self) -> tuple[bool, bool, int]:
+        cdef int _ng_rc
         cdef c_bool bbdc_enable
         cdef c_bool rfdc_enable
         cdef uint8_t qec_mask
-        result = cbladerf.bladerf_get_rx_tracking_config(
-            self.__bladerf_device, &bbdc_enable, &rfdc_enable, &qec_mask)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_tracking_config(self.__bladerf_device, &bbdc_enable, &rfdc_enable, &qec_mask)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_tracking_config()', result)
         return bool(bbdc_enable), bool(rfdc_enable), qec_mask
 
     def pybladerf_get_rx_bbdc_tracking_words(self, channel) -> tuple[int, int]:
         """Read the latched raw 15-bit BB-DC tracking I/Q words for RX1/RX2."""
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef uint16_t i_word
         cdef uint16_t q_word
         channel = _validate_channel(channel)
         if channel not in (PYBLADERF_CHANNEL_RX(0), PYBLADERF_CHANNEL_RX(1)):
             raise ValueError('BB-DC tracking words require RX1 or RX2 channel')
-        result = cbladerf.bladerf_get_rx_bbdc_tracking_words(
-            self.__bladerf_device, channel, &i_word, &q_word)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_bbdc_tracking_words(self.__bladerf_device, _ng_a1, &i_word, &q_word)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_bbdc_tracking_words()', result)
         return i_word, q_word
 
     def pybladerf_set_rx_corrections_bypass(self, bypass) -> None:
-        result = cbladerf.bladerf_set_rx_corrections_bypass(
-            self.__bladerf_device, bool(bypass))
+        cdef int _ng_rc
+        cdef c_bool _ng_a1
+        _ng_a1 = bool(bypass)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rx_corrections_bypass(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(
             self, 'pybladerf_set_rx_corrections_bypass()', result)
 
     def pybladerf_set_rx_qec_tracking(self, channel, enable) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef c_bool _ng_a2
         channel = _validate_channel(channel)
         if channel not in (PYBLADERF_CHANNEL_RX(0), PYBLADERF_CHANNEL_RX(1)):
             raise ValueError('QEC tracking requires RX1 or RX2 channel')
-        result = cbladerf.bladerf_set_rx_qec_tracking(
-            self.__bladerf_device, channel, bool(enable))
+        _ng_a1 = channel
+        _ng_a2 = bool(enable)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rx_qec_tracking(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(
             self, 'pybladerf_set_rx_qec_tracking()', result)
 
     def pybladerf_get_rx_qec_tracking(self, channel) -> bool:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef c_bool enable
         channel = _validate_channel(channel)
         if channel not in (PYBLADERF_CHANNEL_RX(0), PYBLADERF_CHANNEL_RX(1)):
             raise ValueError('QEC tracking requires RX1 or RX2 channel')
-        result = cbladerf.bladerf_get_rx_qec_tracking(
-            self.__bladerf_device, channel, &enable)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_qec_tracking(self.__bladerf_device, _ng_a1, &enable)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_qec_tracking()', result)
         return bool(enable)
 
@@ -3834,6 +4162,9 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_deinterleave_stream_buffer()', result)
 
     def pybladerf_enable_module(self, channel, enable: bool) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef c_bool _ng_a2
         # libbladeRF tears the synchronous stream down when a direction is
         # disabled (rfic_host.c calls sync_deinit() on !dir_enable, and
         # bladerf1.c does the same).  This is documented behaviour, but
@@ -3845,7 +4176,11 @@ cdef class PyBladerfDevice:
         # Remember the last configuration per direction and restore it on
         # re-enable, so a disable/enable cycle keeps working.
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_enable_module(self.__bladerf_device, channel, enable)
+        _ng_a1 = channel
+        _ng_a2 = enable
+        with nogil:
+            _ng_rc = cbladerf.bladerf_enable_module(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_enable_module()', result)
 
@@ -3877,9 +4212,14 @@ cdef class PyBladerfDevice:
         self.__auto_reconfig = bool(value)
 
     def pybladerf_get_timestamp(self, direction) -> int:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_direction _ng_a1
         cdef uint64_t timestamp
         direction = _reject_boolean_enum(direction, 'direction')
-        result = cbladerf.bladerf_get_timestamp(self.__bladerf_device, direction, &timestamp)
+        _ng_a1 = direction
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_timestamp(self.__bladerf_device, _ng_a1, &timestamp)
+        result = _ng_rc
         raise_error('pybladerf_get_timestamp()', result)
         return timestamp
 
@@ -3896,13 +4236,25 @@ cdef class PyBladerfDevice:
         Cleared by enable_module(True) -- a difference across an enable
         boundary is meaningless. Monotonic within one enabled session.
         '''
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_direction _ng_a1
         cdef uint64_t count
         direction = _reject_boolean_enum(direction, 'direction')
-        result = cbladerf.bladerf_get_loss_event_count(self.__bladerf_device, direction, &count)
+        _ng_a1 = direction
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_loss_event_count(self.__bladerf_device, _ng_a1, &count)
+        result = _ng_rc
         raise_error('pybladerf_get_loss_event_count()', result)
         return count
 
     def pybladerf_sync_config(self, layout, data_format, num_buffers, buffer_size, num_transfers, stream_timeout) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_channel_layout _ng_a1
+        cdef cbladerf.bladerf_format _ng_a2
+        cdef unsigned int _ng_a3
+        cdef unsigned int _ng_a4
+        cdef unsigned int _ng_a5
+        cdef unsigned int _ng_a6
         layout = _reject_boolean_enum(layout, 'layout')
         data_format = _reject_boolean_enum(data_format, 'data_format')
         num_buffers = self.__validate_uint32(num_buffers, 'num_buffers', True)
@@ -3910,7 +4262,15 @@ cdef class PyBladerfDevice:
         buffer_size = self.__validate_uint32(buffer_size, 'buffer_size')
         num_transfers = self.__validate_uint32(num_transfers, 'num_transfers', True)
         stream_timeout = self.__validate_uint32(stream_timeout, 'stream_timeout')
-        result = cbladerf.bladerf_sync_config(self.__bladerf_device, layout, data_format, <unsigned int> num_buffers, <unsigned int> buffer_size, <unsigned int> num_transfers, <unsigned int> stream_timeout)
+        _ng_a1 = layout
+        _ng_a2 = data_format
+        _ng_a3 = <unsigned int> num_buffers
+        _ng_a4 = <unsigned int> buffer_size
+        _ng_a5 = <unsigned int> num_transfers
+        _ng_a6 = <unsigned int> stream_timeout
+        with nogil:
+            _ng_rc = cbladerf.bladerf_sync_config(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3, _ng_a4, _ng_a5, _ng_a6)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_sync_config()', result)
 
@@ -4184,6 +4544,19 @@ cdef class PyBladerfDevice:
                 'pybladerf_metadata instance.')
 
     def pybladerf_init_rx_stream(self, num_buffers: int, data_format: pybladerf_format, samples_per_buffer: int, num_transfers: int) -> pybladerf_stream:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_stream ** _ng_a1
+        cdef size_t _ng_a2
+        cdef cbladerf.bladerf_format _ng_a3
+        cdef size_t _ng_a4
+        cdef size_t _ng_a5
+        cdef void * _ng_a6
+        cdef cbladerf.bladerf_stream ** _ng_a7
+        cdef size_t _ng_a8
+        cdef cbladerf.bladerf_format _ng_a9
+        cdef size_t _ng_a10
+        cdef size_t _ng_a11
+        cdef void * _ng_a12
         cdef pybladerf_stream pystream = pybladerf_stream()
         cdef pybladerf_async_data* async_data
         cdef void **buffers
@@ -4214,9 +4587,25 @@ cdef class PyBladerfDevice:
         # if data_format in {pybladerf_format.PYBLADERF_FORMAT_SC16_Q11_META, pybladerf_format.PYBLADERF_FORMAT_SC8_Q7_META}:
 
         if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11:
-            result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __rx_callback_SC16_Q11, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
+            _ng_a1 = pystream.get_double_ptr()
+            _ng_a2 = <size_t> num_buffers
+            _ng_a3 = data_format
+            _ng_a4 = <size_t> samples_per_buffer
+            _ng_a5 = <size_t> num_transfers
+            _ng_a6 = <void*> async_data
+            with nogil:
+                _ng_rc = cbladerf.bladerf_init_stream(_ng_a1, self.__bladerf_device, __rx_callback_SC16_Q11, &buffers, _ng_a2, _ng_a3, _ng_a4, _ng_a5, _ng_a6)
+            result = _ng_rc
         elif data_format == pybladerf_format.PYBLADERF_FORMAT_SC8_Q7:
-            result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __rx_callback_SC8_Q7, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
+            _ng_a7 = pystream.get_double_ptr()
+            _ng_a8 = <size_t> num_buffers
+            _ng_a9 = data_format
+            _ng_a10 = <size_t> samples_per_buffer
+            _ng_a11 = <size_t> num_transfers
+            _ng_a12 = <void*> async_data
+            with nogil:
+                _ng_rc = cbladerf.bladerf_init_stream(_ng_a7, self.__bladerf_device, __rx_callback_SC8_Q7, &buffers, _ng_a8, _ng_a9, _ng_a10, _ng_a11, _ng_a12)
+            result = _ng_rc
         if result < 0:
             free(async_data)
             self._finish_async_stream_creation()
@@ -4234,6 +4623,19 @@ cdef class PyBladerfDevice:
         return pystream
 
     def pybladerf_init_tx_stream(self, num_buffers: int, data_format: pybladerf_format, samples_per_buffer: int, num_transfers: int) -> pybladerf_stream:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_stream ** _ng_a1
+        cdef size_t _ng_a2
+        cdef cbladerf.bladerf_format _ng_a3
+        cdef size_t _ng_a4
+        cdef size_t _ng_a5
+        cdef void * _ng_a6
+        cdef cbladerf.bladerf_stream ** _ng_a7
+        cdef size_t _ng_a8
+        cdef cbladerf.bladerf_format _ng_a9
+        cdef size_t _ng_a10
+        cdef size_t _ng_a11
+        cdef void * _ng_a12
         cdef pybladerf_stream pystream = pybladerf_stream()
         cdef pybladerf_async_data* async_data
         cdef void **buffers
@@ -4264,9 +4666,25 @@ cdef class PyBladerfDevice:
         # if data_format in {pybladerf_format.PYBLADERF_FORMAT_SC16_Q11_META, pybladerf_format.PYBLADERF_FORMAT_SC8_Q7_META}:
 
         if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11:
-            result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __tx_callback_SC16_Q11, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
+            _ng_a1 = pystream.get_double_ptr()
+            _ng_a2 = <size_t> num_buffers
+            _ng_a3 = data_format
+            _ng_a4 = <size_t> samples_per_buffer
+            _ng_a5 = <size_t> num_transfers
+            _ng_a6 = <void*> async_data
+            with nogil:
+                _ng_rc = cbladerf.bladerf_init_stream(_ng_a1, self.__bladerf_device, __tx_callback_SC16_Q11, &buffers, _ng_a2, _ng_a3, _ng_a4, _ng_a5, _ng_a6)
+            result = _ng_rc
         elif data_format == pybladerf_format.PYBLADERF_FORMAT_SC8_Q7:
-            result = cbladerf.bladerf_init_stream(pystream.get_double_ptr(), self.__bladerf_device, __tx_callback_SC8_Q7, &buffers, <size_t> num_buffers, data_format, <size_t> samples_per_buffer, <size_t> num_transfers, <void*> async_data)
+            _ng_a7 = pystream.get_double_ptr()
+            _ng_a8 = <size_t> num_buffers
+            _ng_a9 = data_format
+            _ng_a10 = <size_t> samples_per_buffer
+            _ng_a11 = <size_t> num_transfers
+            _ng_a12 = <void*> async_data
+            with nogil:
+                _ng_rc = cbladerf.bladerf_init_stream(_ng_a7, self.__bladerf_device, __tx_callback_SC8_Q7, &buffers, _ng_a8, _ng_a9, _ng_a10, _ng_a11, _ng_a12)
+            result = _ng_rc
         if result < 0:
             free(async_data)
             self._finish_async_stream_creation()
@@ -4312,9 +4730,16 @@ cdef class PyBladerfDevice:
             self, 'pybladerf_submit_stream_buffer()', result)
 
     def pybladerf_submit_stream_buffer_nb(self, stream: pybladerf_stream, buffer: np.ndarray[Any, Any]) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_stream * _ng_a1
+        cdef void * _ng_a2
         self.__validate_async_sample_buffer(
             stream, buffer, 'pybladerf_submit_stream_buffer_nb')
-        result = cbladerf.bladerf_submit_stream_buffer_nb(stream.get_ptr(), <void*> <uintptr_t> buffer.ctypes.data)
+        _ng_a1 = stream.get_ptr()
+        _ng_a2 = <void*> <uintptr_t> buffer.ctypes.data
+        with nogil:
+            _ng_rc = cbladerf.bladerf_submit_stream_buffer_nb(_ng_a1, _ng_a2)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(
             self, 'pybladerf_submit_stream_buffer_nb()', result)
 
@@ -4348,20 +4773,35 @@ cdef class PyBladerfDevice:
         Py_DECREF(stream)
 
     def pybladerf_set_stream_timeout(self, direction, timeout) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_direction _ng_a1
+        cdef unsigned int _ng_a2
         direction = _reject_boolean_enum(direction, 'direction')
         timeout = self.__validate_uint32(timeout, 'timeout')
-        result = cbladerf.bladerf_set_stream_timeout(self.__bladerf_device, direction, <unsigned int> timeout)
+        _ng_a1 = direction
+        _ng_a2 = <unsigned int> timeout
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_stream_timeout(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         raise_error('pybladerf_set_stream_timeout()', result)
 
     def pybladerf_get_stream_timeout(self, direction) -> int:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_direction _ng_a1
         cdef unsigned int timeout
         direction = _reject_boolean_enum(direction, 'direction')
-        result = cbladerf.bladerf_get_stream_timeout(self.__bladerf_device, direction, &timeout)
+        _ng_a1 = direction
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_stream_timeout(self.__bladerf_device, _ng_a1, &timeout)
+        result = _ng_rc
         raise_error('pybladerf_get_stream_timeout()', result)
         return timeout
 
     def pybladerf_device_reset(self) -> None:
-        result = cbladerf.bladerf_device_reset(self.__bladerf_device)
+        cdef int _ng_rc
+        with nogil:
+            _ng_rc = cbladerf.bladerf_device_reset(self.__bladerf_device)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_device_reset()', result)
 
@@ -4371,106 +4811,184 @@ cdef class PyBladerfDevice:
         The current RX epoch is invalidated first. RX remains uncertified
         until the caller configures RX and completes a new event transition.
         """
-        result = cbladerf.bladerf_load_fpga(
-            self.__bladerf_device, fpga_file.encode('utf-8'))
+        cdef int _ng_rc
+        cdef const char * _ng_a1
+        _ng_b1 = fpga_file.encode('utf-8')
+        _ng_a1 = _ng_b1
+        with nogil:
+            _ng_rc = cbladerf.bladerf_load_fpga(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_load_fpga()', result)
 
     def pybladerf_jump_to_bootloader(self) -> None:
         """Enter the FX3 bootloader after revoking current RX validity."""
-        result = cbladerf.bladerf_jump_to_bootloader(self.__bladerf_device)
+        cdef int _ng_rc
+        with nogil:
+            _ng_rc = cbladerf.bladerf_jump_to_bootloader(self.__bladerf_device)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_jump_to_bootloader()', result)
 
     def pybladerf_get_fw_log(self, filename: str | None = None) -> None:
+        cdef int _ng_rc
         cdef char *c_filename = NULL
         if filename is not None:
             filename_bytes = filename.encode('utf-8')
             c_filename = filename_bytes
 
-        result = cbladerf.bladerf_get_fw_log(self.__bladerf_device, c_filename)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_fw_log(self.__bladerf_device, c_filename)
+        result = _ng_rc
         raise_error('pybladerf_get_fw_log()', result)
 
     def pybladerf_read_flash_bytes(self, address: int, count: int) -> bytes:
+        cdef int _ng_rc
+        cdef uint8_t * _ng_a1
+        cdef uint32_t _ng_a2
+        cdef uint32_t _ng_a3
         cdef bytearray buf = bytearray(count)
         cdef unsigned char[::1] view = buf
-        result = cbladerf.bladerf_read_flash_bytes(self.__bladerf_device, &view[0], address, count)
+        _ng_a1 = &view[0]
+        _ng_a2 = address
+        _ng_a3 = count
+        with nogil:
+            _ng_rc = cbladerf.bladerf_read_flash_bytes(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3)
+        result = _ng_rc
         raise_error('pybladerf_read_flash_bytes()', result)
         return bytes(buf)
 
     def pybladerf_set_vctcxo_tamer_mode(self, mode: pybladerf_vctcxo_tamer_mode) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_vctcxo_tamer_mode _ng_a1
         mode = _reject_boolean_enum(mode, 'mode')
-        result = cbladerf.bladerf_set_vctcxo_tamer_mode(self.__bladerf_device, mode)
+        _ng_a1 = mode
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_vctcxo_tamer_mode(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_vctcxo_tamer_mode()', result)
 
     def pybladerf_get_vctcxo_tamer_mode(self) -> pybladerf_vctcxo_tamer_mode:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_vctcxo_tamer_mode mode
-        result = cbladerf.bladerf_get_vctcxo_tamer_mode(self.__bladerf_device, &mode)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_vctcxo_tamer_mode(self.__bladerf_device, &mode)
+        result = _ng_rc
         raise_error('pybladerf_get_vctcxo_tamer_mode()', result)
         return pybladerf_vctcxo_tamer_mode(mode)
 
     def pybladerf_get_vctcxo_trim(self) -> int:
+        cdef int _ng_rc
         cdef uint16_t trim
-        result = cbladerf.bladerf_get_vctcxo_trim(self.__bladerf_device, &trim)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_vctcxo_trim(self.__bladerf_device, &trim)
+        result = _ng_rc
         raise_error('pybladerf_get_vctcxo_trim()', result)
         return trim
 
     def pybladerf_trim_dac_write(self, value: int) -> None:
+        cdef int _ng_rc
+        cdef uint16_t _ng_a1
         value = self.__validate_uint16(value, 'value')
-        result = cbladerf.bladerf_trim_dac_write(self.__bladerf_device, <uint16_t> value)
+        _ng_a1 = <uint16_t> value
+        with nogil:
+            _ng_rc = cbladerf.bladerf_trim_dac_write(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_trim_dac_write()', result)
 
     def pybladerf_trim_dac_read(self) -> int:
+        cdef int _ng_rc
         cdef uint16_t value
-        result = cbladerf.bladerf_trim_dac_read(self.__bladerf_device, &value)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_trim_dac_read(self.__bladerf_device, &value)
+        result = _ng_rc
         raise_error('pybladerf_trim_dac_read()', result)
         return value
 
     def pybladerf_set_tuning_mode(self, mode) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_tuning_mode _ng_a1
         mode = _reject_boolean_enum(mode, 'mode')
-        result = cbladerf.bladerf_set_tuning_mode(self.__bladerf_device, mode)
+        _ng_a1 = mode
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_tuning_mode(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_tuning_mode()', result)
 
     def pybladerf_get_tuning_mode(self) -> pybladerf_tuning_mode:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_tuning_mode mode
-        result = cbladerf.bladerf_get_tuning_mode(self.__bladerf_device, &mode)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_tuning_mode(self.__bladerf_device, &mode)
+        result = _ng_rc
         raise_error('pybladerf_get_tuning_mode()', result)
         return pybladerf_tuning_mode(mode)
 
     def pybladerf_read_trigger(self, channel, trigger_signal) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef cbladerf.bladerf_trigger_signal _ng_a2
         cdef uint8_t value
         channel = _validate_channel(channel)
         trigger_signal = _reject_boolean_enum(trigger_signal, 'trigger_signal')
-        result = cbladerf.bladerf_read_trigger(self.__bladerf_device, channel, trigger_signal, &value)
+        _ng_a1 = channel
+        _ng_a2 = trigger_signal
+        with nogil:
+            _ng_rc = cbladerf.bladerf_read_trigger(self.__bladerf_device, _ng_a1, _ng_a2, &value)
+        result = _ng_rc
         raise_error('pybladerf_read_trigger()', result)
         return value
 
     def pybladerf_write_trigger(self, channel, trigger_signal: pybladerf_trigger, value) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef cbladerf.bladerf_trigger_signal _ng_a2
+        cdef uint8_t _ng_a3
         channel = _validate_channel(channel)
         value = self.__validate_uint8(value, 'value')
-        result = cbladerf.bladerf_write_trigger(self.__bladerf_device, channel, trigger_signal, <uint8_t> value)
+        _ng_a1 = channel
+        _ng_a2 = trigger_signal
+        _ng_a3 = <uint8_t> value
+        with nogil:
+            _ng_rc = cbladerf.bladerf_write_trigger(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3)
+        result = _ng_rc
         _dispatch_rf_events_then_raise(self, 'pybladerf_write_trigger()', result)
 
     def pybladerf_set_rf_port(self, channel, port: str) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const char * _ng_a2
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_set_rf_port(self.__bladerf_device, channel, port.encode('utf-8'))
+        _ng_a1 = channel
+        _ng_b2 = port.encode('utf-8')
+        _ng_a2 = _ng_b2
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rf_port(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rf_port()', result)
 
     def pybladerf_get_rf_port(self, channel) -> str:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef const char *port = NULL
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_rf_port(
-            self.__bladerf_device, channel, &port)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rf_port(self.__bladerf_device, _ng_a1, &port)
+        result = _ng_rc
         raise_error('pybladerf_get_rf_port()', result)
         if port == NULL:
             raise RuntimeError('pybladerf_get_rf_port() returned a NULL port')
         return port.decode('utf-8')
 
     def pybladerf_get_rf_ports(self, channel) -> list[str]:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef int _ng_a2
         cdef const char **ports = NULL
         cdef int port_count
         cdef int i
@@ -4478,8 +4996,10 @@ cdef class PyBladerfDevice:
 
         channel = _validate_channel(channel)
 
-        result = cbladerf.bladerf_get_rf_ports(
-            self.__bladerf_device, channel, NULL, 0)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rf_ports(self.__bladerf_device, _ng_a1, NULL, 0)
+        result = _ng_rc
         raise_error('pybladerf_get_rf_ports()', result)
         port_count = result
         if port_count == 0:
@@ -4490,8 +5010,10 @@ cdef class PyBladerfDevice:
             raise MemoryError('Unable to allocate RF port list')
 
         try:
-            result = cbladerf.bladerf_get_rf_ports(
-                self.__bladerf_device, channel, ports, port_count)
+            _ng_a2 = channel
+            with nogil:
+                _ng_rc = cbladerf.bladerf_get_rf_ports(self.__bladerf_device, _ng_a2, ports, port_count)
+            result = _ng_rc
             raise_error('pybladerf_get_rf_ports()', result)
             if result > port_count:
                 raise RuntimeError(
@@ -4507,8 +5029,15 @@ cdef class PyBladerfDevice:
         return names
 
     def pybladerf_enable_feature(self, feature: pybladerf_feature, enable: bool) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_feature _ng_a1
+        cdef c_bool _ng_a2
         feature = _reject_boolean_enum(feature, 'feature')
-        result = cbladerf.bladerf_enable_feature(self.__bladerf_device, feature, enable)
+        _ng_a1 = feature
+        _ng_a2 = enable
+        with nogil:
+            _ng_rc = cbladerf.bladerf_enable_feature(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         # Feature changes invalidate the shared RX data certificate in
         # libbladeRF. Deliver that event at the API boundary, including when
         # the native call reports an error after recording the invalidation.
@@ -4516,22 +5045,37 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_enable_feature()', result)
 
     def pybladerf_get_feature(self) -> pybladerf_feature:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_feature feature
-        result = cbladerf.bladerf_get_feature(self.__bladerf_device, &feature)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_feature(self.__bladerf_device, &feature)
+        result = _ng_rc
         raise_error('pybladerf_get_feature()', result)
         return pybladerf_feature(feature)
 
     # ---- BLADERF2 ---- #
     def pybladerf_get_bias_tee(self, channel) -> bool:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef c_bool enable
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_bias_tee(self.__bladerf_device, channel, &enable)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_bias_tee(self.__bladerf_device, _ng_a1, &enable)
+        result = _ng_rc
         raise_error('pybladerf_get_bias_tee()', result)
         return enable
 
     def pybladerf_set_bias_tee(self, channel, enable) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef c_bool _ng_a2
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_set_bias_tee(self.__bladerf_device, channel, enable)
+        _ng_a1 = channel
+        _ng_a2 = enable
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_bias_tee(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_bias_tee()', result)
 
@@ -4544,8 +5088,11 @@ cdef class PyBladerfDevice:
         a stream configuration on one direction can clobber the mode the
         other direction needs.
         """
+        cdef int _ng_rc
         cdef uint32_t value
-        result = cbladerf.bladerf_config_gpio_read(self.__bladerf_device, &value)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_config_gpio_read(self.__bladerf_device, &value)
+        result = _ng_rc
         raise_error('pybladerf_config_gpio_read()', result)
         return value
 
@@ -4556,9 +5103,13 @@ cdef class PyBladerfDevice:
         FPGA RX source while preserving the current stream epoch. Normal
         applications should use the typed RX mux API instead.
         """
+        cdef int _ng_rc
+        cdef uint32_t _ng_a1
         value = self.__validate_uint32(value, 'value')
-        result = cbladerf.bladerf_config_gpio_write_raw(
-            self.__bladerf_device, <uint32_t>value)
+        _ng_a1 = <uint32_t>value
+        with nogil:
+            _ng_rc = cbladerf.bladerf_config_gpio_write_raw(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         raise_error('pybladerf_config_gpio_write()', result)
 
     def pybladerf_get_rffe_control(self) -> int:
@@ -4570,122 +5121,181 @@ cdef class PyBladerfDevice:
         position from an RFIC problem -- every RFIC register can read
         back correct while the signal is routed nowhere.
         """
+        cdef int _ng_rc
         cdef uint32_t value
-        result = cbladerf.bladerf_get_rffe_control(self.__bladerf_device, &value)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rffe_control(self.__bladerf_device, &value)
+        result = _ng_rc
         raise_error('pybladerf_get_rffe_control()', result)
         return value
 
     def pybladerf_get_rx_fpga_iqcor_mask(self) -> int:
         """Read FPGA RX ADC IQ correction enables: RX1 I/Q, then RX2 I/Q."""
+        cdef int _ng_rc
         cdef uint8_t mask
-        result = cbladerf.bladerf_get_rx_fpga_iqcor_mask(
-            self.__bladerf_device, &mask)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_fpga_iqcor_mask(self.__bladerf_device, &mask)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_fpga_iqcor_mask()', result)
         return mask
 
     def pybladerf_set_rx_fpga_iqcor_mask(self, mask) -> None:
         """Set FPGA RX ADC IQ correction enables using a four-bit mask."""
+        cdef int _ng_rc
+        cdef uint8_t _ng_a1
         mask = self.__validate_uint8(mask, 'mask')
         if mask > 0x0f:
             raise ValueError('mask must be in the range 0..15')
-        result = cbladerf.bladerf_set_rx_fpga_iqcor_mask(
-            self.__bladerf_device, <uint8_t>mask)
+        _ng_a1 = <uint8_t>mask
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rx_fpga_iqcor_mask(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rx_fpga_iqcor_mask()', result)
 
     def pybladerf_get_rx_fpga_adc_chan_regs(self, ch) -> tuple:
         """Read FPGA RX ADC channel registers (CNTRL, CNTRL_1 DC filter, CNTRL_2 IQ coefficients, CNTRL_3); ch 0..3 = RX1 I/Q, RX2 I/Q."""
+        cdef int _ng_rc
+        cdef uint8_t _ng_a1
         cdef uint32_t regs[4]
         ch = self.__validate_uint8(ch, 'ch')
-        result = cbladerf.bladerf_get_rx_fpga_adc_chan_regs(
-            self.__bladerf_device, <uint8_t>ch, regs)
+        _ng_a1 = <uint8_t>ch
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_fpga_adc_chan_regs(self.__bladerf_device, _ng_a1, regs)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_fpga_adc_chan_regs()', result)
         return (regs[0], regs[1], regs[2], regs[3])
 
     def pybladerf_get_rx_fpga_dcfilt_mask(self) -> int:
         """Read FPGA RX ADC DC-filter enables: RX1 I/Q, then RX2 I/Q."""
+        cdef int _ng_rc
         cdef uint8_t mask
-        result = cbladerf.bladerf_get_rx_fpga_dcfilt_mask(
-            self.__bladerf_device, &mask)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_fpga_dcfilt_mask(self.__bladerf_device, &mask)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_fpga_dcfilt_mask()', result)
         return mask
 
     def pybladerf_set_rx_fpga_dcfilt_mask(self, mask) -> None:
         """Set FPGA RX ADC DC-filter enables using a four-bit mask."""
+        cdef int _ng_rc
+        cdef uint8_t _ng_a1
         mask = self.__validate_uint8(mask, 'mask')
         if mask > 0x0f:
             raise ValueError('mask must be in the range 0..15')
-        result = cbladerf.bladerf_set_rx_fpga_dcfilt_mask(
-            self.__bladerf_device, <uint8_t>mask)
+        _ng_a1 = <uint8_t>mask
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rx_fpga_dcfilt_mask(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rx_fpga_dcfilt_mask()', result)
 
     def pybladerf_get_rx_fpga_adc_channel_control(self) -> tuple[int, int, int, int]:
         """Read ADC control words in RX1-I, RX1-Q, RX2-I, RX2-Q order."""
+        cdef int _ng_rc
         cdef uint32_t values[4]
-        result = cbladerf.bladerf_get_rx_fpga_adc_channel_control(
-            self.__bladerf_device, values)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_fpga_adc_channel_control(self.__bladerf_device, values)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_fpga_adc_channel_control()', result)
         return (values[0], values[1], values[2], values[3])
 
     def pybladerf_set_rx_fpga_adc_enable_mask(self, mask) -> None:
         """Enable FPGA RX ADC outputs with bits RX1-I/Q, then RX2-I/Q."""
+        cdef int _ng_rc
+        cdef uint8_t _ng_a1
         mask = self.__validate_uint8(mask, 'mask')
         if mask > 0x0f:
             raise ValueError('mask must be in the range 0..15')
-        result = cbladerf.bladerf_set_rx_fpga_adc_enable_mask(
-            self.__bladerf_device, <uint8_t>mask)
+        _ng_a1 = <uint8_t>mask
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rx_fpga_adc_enable_mask(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rx_fpga_adc_enable_mask()', result)
 
     def pybladerf_set_rfic_register(self, address, value) -> None:
         """Write one RFIC (AD9361) register over SPI."""
+        cdef int _ng_rc
+        cdef uint16_t _ng_a1
+        cdef uint8_t _ng_a2
         address = self.__validate_uint16(address, 'address')
         if address > 0x3FF:
             raise ValueError('address must fit the AD9361 10-bit register map')
         value = self.__validate_uint8(value, 'value')
-        result = cbladerf.bladerf_set_rfic_register(self.__bladerf_device, <uint16_t> address, <uint8_t> value)
+        _ng_a1 = <uint16_t> address
+        _ng_a2 = <uint8_t> value
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rfic_register(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rfic_register()', result)
 
     def pybladerf_get_rfic_temperature(self) -> float:
+        cdef int _ng_rc
         cdef float value
-        result = cbladerf.bladerf_get_rfic_temperature(self.__bladerf_device, &value)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rfic_temperature(self.__bladerf_device, &value)
+        result = _ng_rc
         raise_error('pybladerf_get_rfic_temperature()', result)
         return value
 
     def pybladerf_get_rfic_rssi(self, channel) -> tuple[int]:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef int32_t pre_rssi, sym_rssi
         channel = _validate_channel(channel)
-        result = cbladerf.bladerf_get_rfic_rssi(self.__bladerf_device, channel, &pre_rssi, &sym_rssi)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rfic_rssi(self.__bladerf_device, _ng_a1, &pre_rssi, &sym_rssi)
+        result = _ng_rc
         raise_error('pybladerf_get_rfic_rssi()', result)
         return pre_rssi, sym_rssi
 
     def pybladerf_get_rfic_ctrl_out(self) -> int:
+        cdef int _ng_rc
         cdef uint8_t ctrl_out
-        result = cbladerf.bladerf_get_rfic_ctrl_out(self.__bladerf_device, &ctrl_out)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rfic_ctrl_out(self.__bladerf_device, &ctrl_out)
+        result = _ng_rc
         raise_error('pybladerf_get_rfic_ctrl_out()', result)
         return ctrl_out
 
     def pybladerf_get_rfic_rx_fir(self) -> pybladerf_rfic_rxfir:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_rfic_rxfir rxfir
-        result = cbladerf.bladerf_get_rfic_rx_fir(self.__bladerf_device, &rxfir)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rfic_rx_fir(self.__bladerf_device, &rxfir)
+        result = _ng_rc
         raise_error('pybladerf_get_rfic_rx_fir()', result)
         return pybladerf_rfic_rxfir(rxfir)
 
     def pybladerf_set_rfic_rx_fir(self, rxfir: pybladerf_rfic_rxfir) -> None:
-        result = cbladerf.bladerf_set_rfic_rx_fir(self.__bladerf_device, rxfir)
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_rfic_rxfir _ng_a1
+        _ng_a1 = rxfir
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rfic_rx_fir(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rfic_rx_fir()', result)
 
     def pybladerf_get_rfic_tx_fir(self) -> pybladerf_rfic_txfir:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_rfic_txfir txfir
-        result = cbladerf.bladerf_get_rfic_tx_fir(self.__bladerf_device, &txfir)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rfic_tx_fir(self.__bladerf_device, &txfir)
+        result = _ng_rc
         raise_error('pybladerf_get_rfic_tx_fir()', result)
         return pybladerf_rfic_txfir(txfir)
 
     def pybladerf_set_rfic_tx_fir(self, txfir: pybladerf_rfic_txfir) -> None:
-        result = cbladerf.bladerf_set_rfic_tx_fir(self.__bladerf_device, txfir)
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_rfic_txfir _ng_a1
+        _ng_a1 = txfir
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rfic_tx_fir(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         # TX FIR programming can recalculate shared RFIC clock/datapath state,
         # so libbladeRF revokes the RX certificate as part of this operation.
         self.pybladerf_dispatch_rf_events()
@@ -4693,21 +5303,40 @@ cdef class PyBladerfDevice:
 
     def pybladerf_load_gain_calibration(self, channel, cal_file: str) -> None:
         """Load a gain calibration table (CSV or binary) for `channel`."""
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef const char * _ng_a2
         path = cal_file.encode('utf-8')
-        result = cbladerf.bladerf_load_gain_calibration(self.__bladerf_device, channel, path)
+        _ng_a1 = channel
+        _ng_a2 = path
+        with nogil:
+            _ng_rc = cbladerf.bladerf_load_gain_calibration(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_load_gain_calibration()', result)
 
     def pybladerf_enable_gain_calibration(self, channel, enable: bool) -> None:
-        result = cbladerf.bladerf_enable_gain_calibration(self.__bladerf_device, channel, enable)
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef c_bool _ng_a2
+        _ng_a1 = channel
+        _ng_a2 = enable
+        with nogil:
+            _ng_rc = cbladerf.bladerf_enable_gain_calibration(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_enable_gain_calibration()', result)
 
     def pybladerf_get_gain_calibration(self, channel) -> dict:
         """Snapshot of the loaded table (library-owned copy, freed here)."""
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef cbladerf.bladerf_gain_cal_tbl tbl
         memset(&tbl, 0, sizeof(tbl))
-        result = cbladerf.bladerf_get_gain_calibration_copy(self.__bladerf_device, channel, &tbl)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain_calibration_copy(self.__bladerf_device, _ng_a1, &tbl)
+        result = _ng_rc
         raise_error('pybladerf_get_gain_calibration()', result)
         try:
             return {
@@ -4724,108 +5353,186 @@ cdef class PyBladerfDevice:
             cbladerf.bladerf_free_gain_calibration_copy(&tbl)
 
     def pybladerf_get_gain_target(self, channel) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
         cdef int gain_target
-        result = cbladerf.bladerf_get_gain_target(self.__bladerf_device, channel, &gain_target)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_gain_target(self.__bladerf_device, _ng_a1, &gain_target)
+        result = _ng_rc
         raise_error('pybladerf_get_gain_target()', result)
         return gain_target
 
     def pybladerf_get_pll_lock_state(self) -> bool:
+        cdef int _ng_rc
         cdef c_bool locked
-        result = cbladerf.bladerf_get_pll_lock_state(self.__bladerf_device, &locked)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_pll_lock_state(self.__bladerf_device, &locked)
+        result = _ng_rc
         raise_error('pybladerf_get_pll_lock_state()', result)
         return locked
 
     def pybladerf_get_pll_enable(self) -> bool:
+        cdef int _ng_rc
         cdef c_bool enabled
-        result = cbladerf.bladerf_get_pll_enable(self.__bladerf_device, &enabled)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_pll_enable(self.__bladerf_device, &enabled)
+        result = _ng_rc
         raise_error('pybladerf_get_pll_enable()', result)
         return enabled
 
     def pybladerf_set_pll_enable(self, enable: bool) -> None:
-        result = cbladerf.bladerf_set_pll_enable(self.__bladerf_device, enable)
+        cdef int _ng_rc
+        cdef c_bool _ng_a1
+        _ng_a1 = enable
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_pll_enable(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_pll_enable()', result)
 
     def pybladerf_get_pll_refclk_range(self) -> pybladerf_range:
+        cdef int _ng_rc
+        cdef const cbladerf.bladerf_range ** _ng_a1
         pll_refclk_range = pybladerf_range()
-        result = cbladerf.bladerf_get_pll_refclk_range(self.__bladerf_device, pll_refclk_range.get_double_ptr())
+        _ng_a1 = pll_refclk_range.get_double_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_pll_refclk_range(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         raise_error('pybladerf_get_pll_refclk_range()', result)
         return pll_refclk_range
 
     def pybladerf_get_pll_refclk(self) -> int:
+        cdef int _ng_rc
         cdef uint64_t frequency
-        result = cbladerf.bladerf_get_pll_refclk(self.__bladerf_device, &frequency)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_pll_refclk(self.__bladerf_device, &frequency)
+        result = _ng_rc
         raise_error('pybladerf_get_pll_refclk()', result)
         return frequency
 
     def pybladerf_set_pll_refclk(self, frequency: int) -> None:
+        cdef int _ng_rc
+        cdef uint64_t _ng_a1
         frequency = self.__validate_uint64(frequency, 'frequency', True)
-        result = cbladerf.bladerf_set_pll_refclk(self.__bladerf_device, <uint64_t> frequency)
+        _ng_a1 = <uint64_t> frequency
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_pll_refclk(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_pll_refclk()', result)
 
     def pybladerf_get_pll_register(self, address) -> int:
+        cdef int _ng_rc
+        cdef uint8_t _ng_a1
         cdef uint32_t value
         address = self.__validate_uint8(address, 'address')
         if address > 3:
             raise ValueError('ADF400x register address must be in [0, 3]')
-        result = cbladerf.bladerf_get_pll_register(self.__bladerf_device, <uint8_t> address, &value)
+        _ng_a1 = <uint8_t> address
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_pll_register(self.__bladerf_device, _ng_a1, &value)
+        result = _ng_rc
         raise_error('pybladerf_get_pll_register()', result)
         return value
 
     def pybladerf_set_pll_register(self, address, value) -> None:
+        cdef int _ng_rc
+        cdef uint8_t _ng_a1
+        cdef uint32_t _ng_a2
         address = self.__validate_uint8(address, 'address')
         if address > 3:
             raise ValueError('ADF400x register address must be in [0, 3]')
         value = self.__validate_uint32(value, 'value')
-        result = cbladerf.bladerf_set_pll_register(self.__bladerf_device, <uint8_t> address, <uint32_t> value)
+        _ng_a1 = <uint8_t> address
+        _ng_a2 = <uint32_t> value
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_pll_register(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_pll_register()', result)
 
     def pybladerf_get_power_source(self) -> pybladerf_power_sources:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_power_sources value
-        result = cbladerf.bladerf_get_power_source(self.__bladerf_device, &value)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_power_source(self.__bladerf_device, &value)
+        result = _ng_rc
         raise_error('pybladerf_get_power_source()', result)
         return pybladerf_power_sources(value)
 
     def pybladerf_get_clock_select(self) -> pybladerf_clock_select:
+        cdef int _ng_rc
         cdef cbladerf.bladerf_clock_select sel
-        result = cbladerf.bladerf_get_clock_select(self.__bladerf_device, &sel)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_clock_select(self.__bladerf_device, &sel)
+        result = _ng_rc
         raise_error('pybladerf_get_clock_select()', result)
         return pybladerf_clock_select(sel)
 
     def pybladerf_set_clock_select(self, sel: pybladerf_clock_select) -> None:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_clock_select _ng_a1
         sel = _reject_boolean_enum(sel, 'sel')
-        result = cbladerf.bladerf_set_clock_select(self.__bladerf_device, sel)
+        _ng_a1 = sel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_clock_select(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_clock_select()', result)
 
     def pybladerf_get_clock_output(self) -> bool:
+        cdef int _ng_rc
         cdef c_bool state
-        result = cbladerf.bladerf_get_clock_output(self.__bladerf_device, &state)
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_clock_output(self.__bladerf_device, &state)
+        result = _ng_rc
         raise_error('pybladerf_get_clock_output()', result)
         return state
 
     def pybladerf_set_clock_output(self, enable: bool) -> None:
-        result = cbladerf.bladerf_set_clock_output(self.__bladerf_device, enable)
+        cdef int _ng_rc
+        cdef int _ng_a1
+        _ng_a1 = enable
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_clock_output(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         raise_error('pybladerf_set_clock_output()', result)
 
     def pybladerf_get_pmic_register(self, reg: pybladerf_pmic_register) -> int | float:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_pmic_register _ng_a1
+        cdef void * _ng_a2
+        cdef cbladerf.bladerf_pmic_register _ng_a3
+        cdef void * _ng_a4
         cdef uint16_t i_val
         cdef float f_val
         reg = _reject_boolean_enum(reg, 'reg')
         if reg in (pybladerf_pmic_register.PYBLADERF_PMIC_CONFIGURATION, pybladerf_pmic_register.PYBLADERF_PMIC_CALIBRATION):
-            result = cbladerf.bladerf_get_pmic_register(self.__bladerf_device, reg, <void*> &i_val)
+            _ng_a1 = reg
+            _ng_a2 = <void*> &i_val
+            with nogil:
+                _ng_rc = cbladerf.bladerf_get_pmic_register(self.__bladerf_device, _ng_a1, _ng_a2)
+            result = _ng_rc
             raise_error('pybladerf_get_pmic_register()', result)
             return i_val
         else:
-            result = cbladerf.bladerf_get_pmic_register(self.__bladerf_device, reg, <void*> &f_val)
+            _ng_a3 = reg
+            _ng_a4 = <void*> &f_val
+            with nogil:
+                _ng_rc = cbladerf.bladerf_get_pmic_register(self.__bladerf_device, _ng_a3, _ng_a4)
+            result = _ng_rc
             raise_error('pybladerf_get_pmic_register()', result)
             return f_val
 
     def pybladerf_get_rf_switch_config(self) -> pybladerf_rf_switch_config:
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_rf_switch_config * _ng_a1
         cdef pybladerf_rf_switch_config config = pybladerf_rf_switch_config()
-        result = cbladerf.bladerf_get_rf_switch_config(self.__bladerf_device, config.get_ptr())
+        _ng_a1 = config.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rf_switch_config(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
         raise_error('pybladerf_get_rf_switch_config()', result)
         return config
 
@@ -4892,14 +5599,25 @@ cdef class PyBladerfDevice:
 def pybladerf_open() -> PyBladerfDevice | None:
     cdef PyBladerfDevice pybladerf_device = PyBladerfDevice()
 
+    cdef int _ng_rc
+    cdef cbladerf.bladerf ** _ng_a1
+    cdef cbladerf.bladerf_devinfo * _ng_a2
+    cdef cbladerf.bladerf ** _ng_a3
     IF ANDROID:
         result = -7
         bladerf_device_list = get_bladerf_device_list(1)
         if len(bladerf_device_list):
             devinfo = pybladerf_devinfo(backend=pybladerf_backend.PYBLADERF_BACKEND_LIBUSB, instance=bladerf_device_list[0][0])
-            result = cbladerf.bladerf_open_with_devinfo(pybladerf_device.get_double_ptr(), devinfo.get_ptr())
+            _ng_a1 = pybladerf_device.get_double_ptr()
+            _ng_a2 = devinfo.get_ptr()
+            with nogil:
+                _ng_rc = cbladerf.bladerf_open_with_devinfo(_ng_a1, _ng_a2)
+            result = _ng_rc
     ELSE:
-        result = cbladerf.bladerf_open(pybladerf_device.get_double_ptr(), NULL)
+        _ng_a3 = pybladerf_device.get_double_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_open(_ng_a3, NULL)
+        result = _ng_rc
 
     raise_error('pybladerf_open()', result)
     pybladerf_device._setup_device()
@@ -4910,6 +5628,11 @@ def pybladerf_open_by_serial(desired_serial_number: str) -> PyBladerfDevice | No
         return pybladerf_open()
 
     cdef PyBladerfDevice pybladerf_device = PyBladerfDevice()
+    cdef int _ng_rc
+    cdef cbladerf.bladerf ** _ng_a1
+    cdef cbladerf.bladerf_devinfo * _ng_a2
+    cdef cbladerf.bladerf ** _ng_a3
+    cdef const char * _ng_a4
     IF ANDROID:
         result = -7
         bladerf_device_list = get_bladerf_device_list(1)
@@ -4917,16 +5640,28 @@ def pybladerf_open_by_serial(desired_serial_number: str) -> PyBladerfDevice | No
             for file_descriptor, serial_number, manufacturer, product in bladerf_device_list:
                 if serial_number == desired_serial_number:
                     devinfo = pybladerf_devinfo(backend=pybladerf_backend.PYBLADERF_BACKEND_LIBUSB, instance=file_descriptor)
-                    result = cbladerf.bladerf_open_with_devinfo(pybladerf_device.get_double_ptr(), devinfo.get_ptr())
+                    _ng_a1 = pybladerf_device.get_double_ptr()
+                    _ng_a2 = devinfo.get_ptr()
+                    with nogil:
+                        _ng_rc = cbladerf.bladerf_open_with_devinfo(_ng_a1, _ng_a2)
+                    result = _ng_rc
     ELSE:
         device_identifier = f'*:serial={desired_serial_number}'
-        result = cbladerf.bladerf_open(pybladerf_device.get_double_ptr(), device_identifier.encode('utf-8'))
+        _ng_a3 = pybladerf_device.get_double_ptr()
+        _ng_b4 = device_identifier.encode('utf-8')
+        _ng_a4 = _ng_b4
+        with nogil:
+            _ng_rc = cbladerf.bladerf_open(_ng_a3, _ng_a4)
+        result = _ng_rc
 
     raise_error('pybladerf_open_by_serial()', result)
     pybladerf_device._setup_device()
     return pybladerf_device
 
 def pybladerf_open_with_devinfo(devinfo: pybladerf_devinfo) -> PyBladerfDevice | None:
+    cdef int _ng_rc
+    cdef cbladerf.bladerf ** _ng_a1
+    cdef cbladerf.bladerf_devinfo * _ng_a2
     IF ANDROID:
         if devinfo.serial != 'ANY':
             devinfo.usb_addr = 255
@@ -4939,7 +5674,11 @@ def pybladerf_open_with_devinfo(devinfo: pybladerf_devinfo) -> PyBladerfDevice |
 
     ELSE:
         cdef PyBladerfDevice pybladerf_device = PyBladerfDevice()
-        result = cbladerf.bladerf_open_with_devinfo(pybladerf_device.get_double_ptr(), devinfo.get_ptr())
+        _ng_a1 = pybladerf_device.get_double_ptr()
+        _ng_a2 = devinfo.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_open_with_devinfo(_ng_a1, _ng_a2)
+        result = _ng_rc
 
         raise_error('pybladerf_open_with_devinfo()', result)
         pybladerf_device._setup_device()
