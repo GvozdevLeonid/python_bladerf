@@ -328,6 +328,41 @@ cdef extern from 'libbladeRF.h' nogil:
 
     int bladerf_load_quick_tune_profile(bladerf *dev, int ch, const uint8_t *profile, uint16_t nios_slot, bladerf_quick_tune *quick_tune)
 
+    ctypedef enum bladerf_rx_sweep_status:
+        BLADERF_RX_SWEEP_SUCCESS
+        BLADERF_RX_SWEEP_FAILED
+        BLADERF_RX_SWEEP_LOST
+        BLADERF_RX_SWEEP_CANCELLED
+        BLADERF_RX_SWEEP_END
+
+    enum: BLADERF_RX_SWEEP_F_EXECUTED_VALID
+    enum: BLADERF_RX_SWEEP_F_PLL_LOCKED
+    enum: BLADERF_RX_SWEEP_F_READBACK_MISMATCH
+    enum: BLADERF_RX_SWEEP_F_CERTIFIED
+    enum: BLADERF_RX_SWEEP_QUEUE_DEPTH
+
+    cdef struct bladerf_rx_sweep_record:
+        uint32_t sequence
+        uint8_t status
+        uint8_t flags
+        uint8_t failure_stage
+        uint16_t nios_profile
+        uint64_t frequency
+        uint64_t readback_frequency
+        uint64_t scheduled_timestamp
+        uint64_t executed_timestamp
+        uint64_t certified_start
+
+    int bladerf_rx_sweep_begin(bladerf *dev, int ch, uint64_t settle_samples)
+
+    int bladerf_rx_sweep_schedule(bladerf *dev, int ch, uint64_t timestamp, uint64_t frequency, const bladerf_quick_tune *quick_tune, uint32_t *sequence)
+
+    int bladerf_rx_sweep_completions(bladerf *dev, int ch, bladerf_rx_sweep_record *records, unsigned int max_records, unsigned int *count)
+
+    int bladerf_rx_sweep_end(bladerf *dev, int ch)
+
+    c_bool bladerf_rx_sweep_label(const bladerf_rx_sweep_record *records, unsigned int count, uint64_t timestamp, unsigned int *index)
+
     ctypedef enum bladerf_correction:
         BLADERF_CORR_DCOFF_I
         BLADERF_CORR_DCOFF_Q

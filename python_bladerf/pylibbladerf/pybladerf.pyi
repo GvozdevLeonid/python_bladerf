@@ -100,6 +100,27 @@ PYBLADERF_QUICK_TUNE_PROFILE_LEN: int
 PYBLADERF_QUICK_TUNE_NIOS_SLOTS: int
 '''Number of bladeRF 2 NIOS fastlock slots per direction, the valid nios_slot range of pybladerf_load_quick_tune_profile()'''
 
+PYBLADERF_RX_SWEEP_SUCCESS: int
+'''RX sweep record status: NIOS completed the recall; see its flags'''
+PYBLADERF_RX_SWEEP_FAILED: int
+'''RX sweep record status: NIOS reported a failure at failure_stage'''
+PYBLADERF_RX_SWEEP_LOST: int
+'''RX sweep record status: completion record lost; LO unknown from scheduled_timestamp on'''
+PYBLADERF_RX_SWEEP_CANCELLED: int
+'''RX sweep record status: cleared by pybladerf_rx_sweep_end() before its record was read'''
+PYBLADERF_RX_SWEEP_END: int
+'''RX sweep record status: session end marker; scheduled_timestamp bounds the previous range'''
+PYBLADERF_RX_SWEEP_F_EXECUTED_VALID: int
+'''NIOS read a valid RX timestamp after the recall'''
+PYBLADERF_RX_SWEEP_F_PLL_LOCKED: int
+'''NIOS read the RX RFPLL lock bit set after executed_timestamp'''
+PYBLADERF_RX_SWEEP_F_READBACK_MISMATCH: int
+'''NIOS LO readback differs from the requested frequency by more than 1 kHz'''
+PYBLADERF_RX_SWEEP_F_CERTIFIED: int
+'''Success, executed timestamp valid, PLL locked, no readback mismatch'''
+PYBLADERF_RX_SWEEP_QUEUE_DEPTH: int
+'''NIOS retune queue depth of an RX sweep session'''
+
 PYBLADERF_META_STATUS_OVERRUN: int
 '''This indicates that either the host (more likely) or the FPGA is not keeping up with the incoming samples.'''
 PYBLADERF_META_STATUS_UNDERRUN: int
@@ -1707,6 +1728,34 @@ class PyBladerfDevice:
         '''
         ...
 
+    def pybladerf_rx_sweep_begin(self, channel: int, settle_samples: int) -> None:
+        '''
+        Begin an RX sweep session (bladeRF 2, FPGA >= v0.32.0).
+
+        Scheduled RX retunes then leave the RX stream running; each one yields a record from pybladerf_rx_sweep_completions().
+        A sample at RX timestamp t is certified at record k's frequency iff record k is certified, certified_start <= t,
+        and t is before the scheduled_timestamp of record k + 1 (next sequence, any status). See pybladerf_rx_sweep_label().
+        settle_samples are excluded after each executed_timestamp.
+        Raises PYBLADERF_ERR_UNSUPPORTED on older FPGA or when this handle has an RX epoch contract.
+        '''
+        ...
+
+    def pybladerf_rx_sweep_schedule(self, channel: int, timestamp: int, frequency: int, quick_tune: pybladerf_quick_tune) -> int:
+        '''Queue one RX retune of the session at timestamp; returns its record sequence.'''
+        ...
+
+    def pybladerf_rx_sweep_completions(self, channel: int, max_records: int = 256) -> list[dict]:
+        '''
+        Collect NIOS completion records and return sweep records, oldest first, as dicts with keys
+        sequence, status, flags, failure_stage, nios_profile, frequency, readback_frequency,
+        scheduled_timestamp, executed_timestamp, certified_start, certified.
+        '''
+        ...
+
+    def pybladerf_rx_sweep_end(self, channel: int) -> None:
+        '''End the session: clear the RX retune queue, report leftovers as CANCELLED, append an END record.'''
+        ...
+
     def pybladerf_set_correction(self, channel: int, correction: pybladerf_correction, value: int) -> None:
         '''
         Set the value of the specified configuration parameter
@@ -2269,6 +2318,10 @@ def pybladerf_set_usb_reset_on_open(enabled: bool) -> None:
 
     This does not reset the state of the device in terms of its frequency, gain, sample rate, etc. settings.
     '''
+    ...
+
+def pybladerf_rx_sweep_label(records: list[dict], timestamp: int) -> int | None:
+    '''Index of the RX sweep record that certifies the sample at timestamp, or None (libbladeRF bladerf_rx_sweep_label()).'''
     ...
 
 def pybladerf_log_set_verbosity(level: pybladerf_log_level) -> None:

@@ -1151,6 +1151,90 @@ PYBLADERF_RETUNE_NOW = <uint64_t> 0
 PYBLADERF_QUICK_TUNE_PROFILE_LEN = cbladerf.BLADERF_QUICK_TUNE_PROFILE_LEN
 PYBLADERF_QUICK_TUNE_NIOS_SLOTS = cbladerf.BLADERF_QUICK_TUNE_NIOS_SLOTS
 
+PYBLADERF_RX_SWEEP_SUCCESS = cbladerf.BLADERF_RX_SWEEP_SUCCESS
+PYBLADERF_RX_SWEEP_FAILED = cbladerf.BLADERF_RX_SWEEP_FAILED
+PYBLADERF_RX_SWEEP_LOST = cbladerf.BLADERF_RX_SWEEP_LOST
+PYBLADERF_RX_SWEEP_CANCELLED = cbladerf.BLADERF_RX_SWEEP_CANCELLED
+PYBLADERF_RX_SWEEP_END = cbladerf.BLADERF_RX_SWEEP_END
+PYBLADERF_RX_SWEEP_F_EXECUTED_VALID = cbladerf.BLADERF_RX_SWEEP_F_EXECUTED_VALID
+PYBLADERF_RX_SWEEP_F_PLL_LOCKED = cbladerf.BLADERF_RX_SWEEP_F_PLL_LOCKED
+PYBLADERF_RX_SWEEP_F_READBACK_MISMATCH = cbladerf.BLADERF_RX_SWEEP_F_READBACK_MISMATCH
+PYBLADERF_RX_SWEEP_F_CERTIFIED = cbladerf.BLADERF_RX_SWEEP_F_CERTIFIED
+PYBLADERF_RX_SWEEP_QUEUE_DEPTH = cbladerf.BLADERF_RX_SWEEP_QUEUE_DEPTH
+
+_RX_SWEEP_RECORD_FIELDS = (
+    'sequence', 'status', 'flags', 'failure_stage', 'nios_profile',
+    'frequency', 'readback_frequency', 'scheduled_timestamp',
+    'executed_timestamp', 'certified_start',
+)
+_RX_SWEEP_FIELD_MAX = {
+    'sequence': 0xFFFFFFFF, 'status': 0xFF, 'flags': 0xFF,
+    'failure_stage': 0xFF, 'nios_profile': 0xFFFF,
+}
+
+
+cdef dict _rx_sweep_record_dict(const cbladerf.bladerf_rx_sweep_record *record):
+    return {
+        'sequence': record.sequence,
+        'status': record.status,
+        'flags': record.flags,
+        'failure_stage': record.failure_stage,
+        'nios_profile': record.nios_profile,
+        'frequency': record.frequency,
+        'readback_frequency': record.readback_frequency,
+        'scheduled_timestamp': record.scheduled_timestamp,
+        'executed_timestamp': record.executed_timestamp,
+        'certified_start': record.certified_start,
+        'certified': (record.flags & cbladerf.BLADERF_RX_SWEEP_F_CERTIFIED) != 0,
+    }
+
+
+def pybladerf_rx_sweep_label(records, timestamp):
+    '''Index of the record that certifies the sample at `timestamp`, or None.
+
+    `records` are dicts from PyBladerfDevice.pybladerf_rx_sweep_completions()
+    in sequence order; the rule is libbladeRF's bladerf_rx_sweep_label().'''
+    cdef cbladerf.bladerf_rx_sweep_record *c_records
+    cdef unsigned int count
+    cdef unsigned int index = 0
+    cdef unsigned int i
+    cdef uint64_t c_timestamp
+    cdef c_bool certified
+    records = list(records)
+    if not _is_integer_value(timestamp) or not 0 <= timestamp <= 0xFFFFFFFFFFFFFFFF:
+        raise ValueError('timestamp must fit uint64')
+    count = len(records)
+    if count == 0:
+        return None
+    c_records = <cbladerf.bladerf_rx_sweep_record *> malloc(count * sizeof(cbladerf.bladerf_rx_sweep_record))
+    if c_records == NULL:
+        raise MemoryError('Unable to allocate RX sweep records')
+    try:
+        memset(c_records, 0, count * sizeof(cbladerf.bladerf_rx_sweep_record))
+        for i in range(count):
+            record = records[i]
+            for name in _RX_SWEEP_RECORD_FIELDS:
+                value = record[name]
+                if not _is_integer_value(value) or value < 0 or \
+                        value > _RX_SWEEP_FIELD_MAX.get(name, 0xFFFFFFFFFFFFFFFF):
+                    raise ValueError(f'record {i} field {name} out of range')
+            c_records[i].sequence = record['sequence']
+            c_records[i].status = record['status']
+            c_records[i].flags = record['flags']
+            c_records[i].failure_stage = record['failure_stage']
+            c_records[i].nios_profile = record['nios_profile']
+            c_records[i].frequency = record['frequency']
+            c_records[i].readback_frequency = record['readback_frequency']
+            c_records[i].scheduled_timestamp = record['scheduled_timestamp']
+            c_records[i].executed_timestamp = record['executed_timestamp']
+            c_records[i].certified_start = record['certified_start']
+        c_timestamp = timestamp
+        with nogil:
+            certified = cbladerf.bladerf_rx_sweep_label(c_records, count, c_timestamp, &index)
+        return int(index) if certified else None
+    finally:
+        free(c_records)
+
 PYBLADERF_META_STATUS_OVERRUN = (1 << 0)
 PYBLADERF_META_STATUS_UNDERRUN = (1 << 1)
 PYBLADERF_META_FLAG_TX_BURST_START = (1 << 0)
@@ -4065,6 +4149,73 @@ cdef class PyBladerfDevice:
         result = _ng_rc
         raise_error('pybladerf_load_quick_tune_profile()', result)
         return quick_tune
+
+    def pybladerf_rx_sweep_begin(self, channel, settle_samples) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef uint64_t _ng_a2
+        channel = _validate_channel(channel)
+        settle_samples = self.__validate_uint64(settle_samples, 'settle_samples')
+        _ng_a1 = channel
+        _ng_a2 = settle_samples
+        with nogil:
+            _ng_rc = cbladerf.bladerf_rx_sweep_begin(self.__bladerf_device, _ng_a1, _ng_a2)
+        raise_error('pybladerf_rx_sweep_begin()', _ng_rc)
+
+    def pybladerf_rx_sweep_schedule(self, channel, timestamp, frequency, quick_tune) -> int:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef uint64_t _ng_a2
+        cdef uint64_t _ng_a3
+        cdef pybladerf_quick_tune quick_tune_link
+        cdef const cbladerf.bladerf_quick_tune *_ng_a4
+        cdef uint32_t sequence = 0
+        if not isinstance(quick_tune, pybladerf_quick_tune):
+            raise TypeError('quick_tune must be a pybladerf_quick_tune')
+        quick_tune_link = quick_tune
+        channel = _validate_channel(channel)
+        timestamp = self.__validate_uint64(timestamp, 'timestamp', True)
+        frequency = self.__validate_uint64(frequency, 'frequency', True)
+        _ng_a1 = channel
+        _ng_a2 = timestamp
+        _ng_a3 = frequency
+        _ng_a4 = quick_tune_link.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_rx_sweep_schedule(self.__bladerf_device, _ng_a1, _ng_a2, _ng_a3, _ng_a4, &sequence)
+        raise_error('pybladerf_rx_sweep_schedule()', _ng_rc)
+        return sequence
+
+    def pybladerf_rx_sweep_completions(self, channel, max_records=256) -> list:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef unsigned int _ng_a3
+        cdef unsigned int count = 0
+        cdef cbladerf.bladerf_rx_sweep_record *records
+        cdef unsigned int i
+        if isinstance(max_records, bool) or not isinstance(max_records, int) or not 0 < max_records <= 4096:
+            raise ValueError('max_records must be an int in [1, 4096]')
+        channel = _validate_channel(channel)
+        _ng_a1 = channel
+        _ng_a3 = max_records
+        records = <cbladerf.bladerf_rx_sweep_record *> malloc(_ng_a3 * sizeof(cbladerf.bladerf_rx_sweep_record))
+        if records == NULL:
+            raise MemoryError('Unable to allocate RX sweep records')
+        try:
+            with nogil:
+                _ng_rc = cbladerf.bladerf_rx_sweep_completions(self.__bladerf_device, _ng_a1, records, _ng_a3, &count)
+            raise_error('pybladerf_rx_sweep_completions()', _ng_rc)
+            return [_rx_sweep_record_dict(&records[i]) for i in range(count)]
+        finally:
+            free(records)
+
+    def pybladerf_rx_sweep_end(self, channel) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        channel = _validate_channel(channel)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_rx_sweep_end(self.__bladerf_device, _ng_a1)
+        raise_error('pybladerf_rx_sweep_end()', _ng_rc)
 
     def pybladerf_set_correction(self, channel, correction, value) -> None:
         cdef int _ng_rc
