@@ -363,6 +363,11 @@ cdef extern from 'libbladeRF.h' nogil:
 
     c_bool bladerf_rx_sweep_label(const bladerf_rx_sweep_record *records, unsigned int count, uint64_t timestamp, unsigned int *index)
 
+    const uint64_t BLADERF_RX_GAIN_TABLE_REGION_0_END_HZ
+    const uint64_t BLADERF_RX_GAIN_TABLE_REGION_1_END_HZ
+
+    unsigned int bladerf_rx_gain_table_region(uint64_t frequency)
+
     ctypedef enum bladerf_correction:
         BLADERF_CORR_DCOFF_I
         BLADERF_CORR_DCOFF_Q

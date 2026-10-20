@@ -1176,6 +1176,8 @@ PYBLADERF_RX_SWEEP_F_CERTIFIED = cbladerf.BLADERF_RX_SWEEP_F_CERTIFIED
 PYBLADERF_RX_SWEEP_QUEUE_DEPTH = cbladerf.BLADERF_RX_SWEEP_QUEUE_DEPTH
 PYBLADERF_RF_EVT_RX_SWEEP_BEGIN = cbladerf.BLADERF_RF_EVT_RX_SWEEP_BEGIN
 PYBLADERF_RF_EVT_RX_SWEEP_END = cbladerf.BLADERF_RF_EVT_RX_SWEEP_END
+PYBLADERF_RX_GAIN_TABLE_REGION_0_END_HZ = cbladerf.BLADERF_RX_GAIN_TABLE_REGION_0_END_HZ
+PYBLADERF_RX_GAIN_TABLE_REGION_1_END_HZ = cbladerf.BLADERF_RX_GAIN_TABLE_REGION_1_END_HZ
 
 _RX_SWEEP_RECORD_FIELDS = (
     'sequence', 'status', 'flags', 'failure_stage', 'nios_profile',
@@ -1203,6 +1205,18 @@ cdef dict _rx_sweep_record_dict(const cbladerf.bladerf_rx_sweep_record *record):
         'certified': (record.flags & cbladerf.BLADERF_RX_SWEEP_F_CERTIFIED) != 0,
     }
 
+
+
+def pybladerf_rx_gain_table_region(frequency) -> int:
+    '''AD9361 RX gain-table region (0, 1, 2) of an LO frequency in Hz.'''
+    cdef uint64_t c_frequency
+    if not _is_integer_value(frequency) or not 0 <= frequency <= 0xFFFFFFFFFFFFFFFF:
+        raise ValueError('frequency must fit uint64')
+    c_frequency = frequency
+    cdef unsigned int region
+    with nogil:
+        region = cbladerf.bladerf_rx_gain_table_region(c_frequency)
+    return region
 
 def pybladerf_rx_sweep_label(records, timestamp):
     '''Index of the record that certifies the sample at `timestamp`, or None.

@@ -124,6 +124,10 @@ PYBLADERF_RF_EVT_RX_SWEEP_BEGIN: int
 '''RF event: RX sweep session began; the RX epoch stays open but its LO claim ends'''
 PYBLADERF_RF_EVT_RX_SWEEP_END: int
 '''RF event: RX sweep session ended; RX_DATA_INVALIDATED follows'''
+PYBLADERF_RX_GAIN_TABLE_REGION_0_END_HZ: int
+'''Upper bound of AD9361 RX gain-table region 0 (1.3 GHz)'''
+PYBLADERF_RX_GAIN_TABLE_REGION_1_END_HZ: int
+'''Upper bound of AD9361 RX gain-table region 1 (4 GHz)'''
 
 PYBLADERF_META_STATUS_OVERRUN: int
 '''This indicates that either the host (more likely) or the FPGA is not keeping up with the incoming samples.'''
@@ -2322,6 +2326,15 @@ def pybladerf_set_usb_reset_on_open(enabled: bool) -> None:
     This operation has been found to be necessary on Linux-based systems for some USB 3.0 controllers on Linux.
 
     This does not reset the state of the device in terms of its frequency, gain, sample rate, etc. settings.
+    '''
+    ...
+
+def pybladerf_rx_gain_table_region(frequency: int) -> int:
+    '''
+    AD9361 RX gain-table region of an LO frequency: 0 for f <= 1.3 GHz, 1 for f <= 4 GHz, else 2.
+
+    A fastlock recall keeps the loaded gain table, so pybladerf_rx_sweep_schedule() rejects a retune into
+    another region with PYBLADERF_ERR_RANGE. Order sweep plans by region; cross boundaries with an RX transition.
     '''
     ...
 

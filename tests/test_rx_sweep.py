@@ -98,3 +98,16 @@ def test_sweep_events_are_named_and_rx_only():
     assert 'event_type_unknown' not in begin_fields
     assert 'tx_valid' not in begin_fields and 'tx_valid' not in end_fields
     assert end_fields['rx_sweep_active'] is False
+
+
+def test_gain_table_region_boundaries():
+    from python_bladerf.pylibbladerf import pybladerf as P
+    assert P.PYBLADERF_RX_GAIN_TABLE_REGION_0_END_HZ == 1_300_000_000
+    assert P.PYBLADERF_RX_GAIN_TABLE_REGION_1_END_HZ == 4_000_000_000
+    assert P.pybladerf_rx_gain_table_region(925_000_000) == 0
+    assert P.pybladerf_rx_gain_table_region(1_300_000_000) == 0
+    assert P.pybladerf_rx_gain_table_region(1_300_000_001) == 1
+    assert P.pybladerf_rx_gain_table_region(4_000_000_000) == 1
+    assert P.pybladerf_rx_gain_table_region(5_800_000_000) == 2
+    with pytest.raises(ValueError):
+        P.pybladerf_rx_gain_table_region(-1)
