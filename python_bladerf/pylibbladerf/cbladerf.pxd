@@ -942,3 +942,11 @@ cdef extern from 'bladeRF2.h' nogil:
         uint32_t rx2_spdt_port
 
     int bladerf_get_rf_switch_config(bladerf *dev, bladerf_rf_switch_config *config)
+
+    struct bladerf_nios_ram_usage:
+        uint32_t untouched
+        uint32_t heap
+        uint32_t stack
+        uint32_t region
+
+    int bladerf_get_nios_ram_usage(bladerf *dev, bladerf_nios_ram_usage *usage)

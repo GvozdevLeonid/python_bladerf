@@ -5845,6 +5845,26 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_get_rf_switch_config()', result)
         return config
 
+    def pybladerf_get_nios_ram_usage(self) -> dict:
+        '''NIOS stack/heap bytes used since the last FPGA load (bladeRF 2).
+
+        untouched + heap + stack == region. untouched is the margin the
+        firmware has never written; heap is its peak (the allocator never
+        returns memory); stack is the deepest written stack.
+        '''
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_nios_ram_usage usage
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_nios_ram_usage(self.__bladerf_device, &usage)
+        result = _ng_rc
+        raise_error('pybladerf_get_nios_ram_usage()', result)
+        return {
+            'untouched': usage.untouched,
+            'heap': usage.heap,
+            'stack': usage.stack,
+            'region': usage.region,
+        }
+
     # ---- new function ---- #
     def pybladerf_enable_tx_block_complete_callback(self) -> None:
         global global_callbacks
