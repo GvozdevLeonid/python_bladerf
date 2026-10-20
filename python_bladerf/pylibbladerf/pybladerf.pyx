@@ -1148,6 +1148,8 @@ PYBLADERF_CHANNEL_INVALID = -1
 PYBLADERF_DIRECTION_MASK = 0x1
 
 PYBLADERF_RETUNE_NOW = <uint64_t> 0
+PYBLADERF_QUICK_TUNE_PROFILE_LEN = cbladerf.BLADERF_QUICK_TUNE_PROFILE_LEN
+PYBLADERF_QUICK_TUNE_NIOS_SLOTS = cbladerf.BLADERF_QUICK_TUNE_NIOS_SLOTS
 
 PYBLADERF_META_STATUS_OVERRUN = (1 << 0)
 PYBLADERF_META_STATUS_UNDERRUN = (1 << 1)
@@ -4017,6 +4019,51 @@ cdef class PyBladerfDevice:
             _ng_rc = cbladerf.bladerf_get_quick_tune(self.__bladerf_device, _ng_a1, _ng_a2)
         result = _ng_rc
         raise_error('pybladerf_get_quick_tune()', result)
+        return quick_tune
+
+    def pybladerf_get_quick_tune_profile(self, channel, quick_tune) -> bytes:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef pybladerf_quick_tune quick_tune_link
+        cdef const cbladerf.bladerf_quick_tune * _ng_a2
+        cdef uint8_t profile[cbladerf.BLADERF_QUICK_TUNE_PROFILE_LEN]
+        if not isinstance(quick_tune, pybladerf_quick_tune):
+            raise TypeError('quick_tune must be a pybladerf_quick_tune')
+        quick_tune_link = quick_tune
+        channel = _validate_channel(channel)
+        _ng_a1 = channel
+        _ng_a2 = quick_tune_link.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_quick_tune_profile(self.__bladerf_device, _ng_a1, _ng_a2, profile)
+        result = _ng_rc
+        raise_error('pybladerf_get_quick_tune_profile()', result)
+        return bytes(profile[:cbladerf.BLADERF_QUICK_TUNE_PROFILE_LEN])
+
+    def pybladerf_load_quick_tune_profile(self, channel, profile, nios_slot) -> pybladerf_quick_tune:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef uint16_t _ng_a3
+        cdef uint8_t c_profile[cbladerf.BLADERF_QUICK_TUNE_PROFILE_LEN]
+        cdef pybladerf_quick_tune quick_tune = pybladerf_quick_tune()
+        cdef cbladerf.bladerf_quick_tune * _ng_a4
+        cdef const unsigned char[::1] view
+        if not isinstance(profile, (bytes, bytearray)):
+            raise TypeError('profile must be bytes from pybladerf_get_quick_tune_profile()')
+        if len(profile) != cbladerf.BLADERF_QUICK_TUNE_PROFILE_LEN:
+            raise ValueError(f'profile must be {cbladerf.BLADERF_QUICK_TUNE_PROFILE_LEN} bytes, got {len(profile)}')
+        if isinstance(nios_slot, bool) or not isinstance(nios_slot, int) or \
+                not 0 <= nios_slot < cbladerf.BLADERF_QUICK_TUNE_NIOS_SLOTS:
+            raise ValueError(f'nios_slot must be an int in [0, {cbladerf.BLADERF_QUICK_TUNE_NIOS_SLOTS})')
+        view = profile
+        memcpy(c_profile, &view[0], cbladerf.BLADERF_QUICK_TUNE_PROFILE_LEN)
+        channel = _validate_channel(channel)
+        _ng_a1 = channel
+        _ng_a3 = <uint16_t> nios_slot
+        _ng_a4 = quick_tune.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_load_quick_tune_profile(self.__bladerf_device, _ng_a1, c_profile, _ng_a3, _ng_a4)
+        result = _ng_rc
+        raise_error('pybladerf_load_quick_tune_profile()', result)
         return quick_tune
 
     def pybladerf_set_correction(self, channel, correction, value) -> None:

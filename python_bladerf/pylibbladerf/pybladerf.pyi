@@ -94,6 +94,12 @@ PYBLADERF_DIRECTION_MASK: int
 PYBLADERF_RETUNE_NOW: int
 '''Specifies that scheduled retune should occur immediately when using'''
 
+PYBLADERF_QUICK_TUNE_PROFILE_LEN: int
+'''Size in bytes of a quick tune profile image, see pybladerf_get_quick_tune_profile()'''
+
+PYBLADERF_QUICK_TUNE_NIOS_SLOTS: int
+'''Number of bladeRF 2 NIOS fastlock slots per direction, the valid nios_slot range of pybladerf_load_quick_tune_profile()'''
+
 PYBLADERF_META_STATUS_OVERRUN: int
 '''This indicates that either the host (more likely) or the FPGA is not keeping up with the incoming samples.'''
 PYBLADERF_META_STATUS_UNDERRUN: int
@@ -1676,6 +1682,28 @@ class PyBladerfDevice:
             These parameters are sensitive to changes in the operating environment, and should be "refreshed" if planning to use the "quick retune" functionality over a long period of time.
 
         pybladerf_set_frequency() or pybladerf_schedule_retune() have previously been used to retune to the desired frequency.
+        '''
+        ...
+
+    def pybladerf_get_quick_tune_profile(self, channel: int, quick_tune: pybladerf_quick_tune) -> bytes:
+        '''
+        Copy the fastlock profile behind a bladeRF 2 quick tune into a PYBLADERF_QUICK_TUNE_PROFILE_LEN-byte image.
+
+        Read it right after pybladerf_get_quick_tune(): later quick tunes may reuse the same NIOS slot.
+        Requires bladeRF 2 FPGA >= v0.31.0, otherwise raises PYBLADERF_ERR_UNSUPPORTED.
+        '''
+        ...
+
+    def pybladerf_load_quick_tune_profile(self, channel: int, profile: bytes, nios_slot: int) -> pybladerf_quick_tune:
+        '''
+        Write a profile image from pybladerf_get_quick_tune_profile() into NIOS fastlock slot nios_slot and return a quick tune for it.
+
+        The next pybladerf_schedule_retune() or RX transition with that quick tune uploads the profile into RFIC fastlock slot nios_slot % 8 before recalling it.
+
+        The caller owns slot allocation: never pass the slot of a scheduled retune still pending on this direction, nor the slot being applied.
+        That case raises PYBLADERF_ERR_WOULD_BLOCK and is retryable after the pending retune completes.
+        With Q scheduled retunes in flight, rotating over at least Q + 1 slots never blocks.
+        Do not mix with pybladerf_get_quick_tune() on one direction; it allocates from the same slots.
         '''
         ...
 
