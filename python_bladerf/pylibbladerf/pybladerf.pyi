@@ -115,9 +115,11 @@ PYBLADERF_RX_SWEEP_F_EXECUTED_VALID: int
 PYBLADERF_RX_SWEEP_F_PLL_LOCKED: int
 '''NIOS read the RX RFPLL lock bit set after executed_timestamp'''
 PYBLADERF_RX_SWEEP_F_READBACK_MISMATCH: int
-'''NIOS LO readback differs from the requested frequency by more than 1 kHz'''
+'''NIOS LO readback differs from the requested frequency by more than 1 kHz, or NIOS read other synthesizer words than the uploaded profile'''
 PYBLADERF_RX_SWEEP_F_CERTIFIED: int
-'''Success, executed timestamp valid, PLL locked, no readback mismatch'''
+'''Success, executed timestamp valid, PLL locked, LO read back, no readback mismatch'''
+PYBLADERF_RX_SWEEP_F_READBACK_VALID: int
+'''readback_frequency is the LO read back after the recall (FPGA >= 0.33.0 in HOST tuning mode); required for CERTIFIED'''
 PYBLADERF_RX_SWEEP_QUEUE_DEPTH: int
 '''NIOS retune queue depth of an RX sweep session'''
 PYBLADERF_RF_EVT_RX_SWEEP_BEGIN: int

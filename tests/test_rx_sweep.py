@@ -6,6 +6,7 @@ from python_bladerf.pylibbladerf.pybladerf import (
     PYBLADERF_RX_SWEEP_F_CERTIFIED,
     PYBLADERF_RX_SWEEP_F_EXECUTED_VALID,
     PYBLADERF_RX_SWEEP_F_PLL_LOCKED,
+    PYBLADERF_RX_SWEEP_F_READBACK_VALID,
     PYBLADERF_RX_SWEEP_FAILED,
     PYBLADERF_RX_SWEEP_QUEUE_DEPTH,
     PYBLADERF_RX_SWEEP_SUCCESS,
@@ -137,3 +138,7 @@ def test_sweep_begin_keeps_sync_rx_delivery_open():
     assert P._rx_delivery_revoked_after_events(False, [begin, end]) is True
     assert P._last_rx_revocation_reason([begin, end]) == \
         'rx_sweep_end:iq_valid=False'
+
+
+def test_readback_valid_flag_matches_libbladerf():
+    assert PYBLADERF_RX_SWEEP_F_READBACK_VALID == 1 << 4

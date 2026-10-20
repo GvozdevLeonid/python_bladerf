@@ -339,6 +339,7 @@ cdef extern from 'libbladeRF.h' nogil:
     enum: BLADERF_RX_SWEEP_F_PLL_LOCKED
     enum: BLADERF_RX_SWEEP_F_READBACK_MISMATCH
     enum: BLADERF_RX_SWEEP_F_CERTIFIED
+    enum: BLADERF_RX_SWEEP_F_READBACK_VALID
     enum: BLADERF_RX_SWEEP_QUEUE_DEPTH
 
     cdef struct bladerf_rx_sweep_record:
