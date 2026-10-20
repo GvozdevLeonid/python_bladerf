@@ -590,10 +590,13 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                        cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED)
                    else {})}
     if event_type == cbladerf.BLADERF_RF_EVT_RX_SWEEP_BEGIN:
-        # The RX epoch stays open and keeps admitting samples, but it no
-        # longer certifies their LO: only sweep records do.
-        return {**timestamp_fields, 'iq_valid': False,
-                'rx_sweep_active': True, 'rx_epoch_open': True}
+        # The RX epoch stays open and keeps admitting samples, so do not
+        # close the delivery fence (iq_valid False would, until a host-data
+        # event that a session never produces). Their LO is certified only
+        # by sweep records from here on.
+        return {**timestamp_fields, 'rx_sweep_active': True,
+                'rx_epoch_open': True,
+                'rx_lo_certified_by': 'sweep_records'}
     if event_type == cbladerf.BLADERF_RF_EVT_RX_SWEEP_END:
         # RX_DATA_INVALIDATED follows; a new transition certifies again.
         return {**timestamp_fields, **invalid_rx_fields,
@@ -791,17 +794,36 @@ _RX_IQ_REVOKING_EVENTS = {
 }
 
 
+def _rx_revocation_reason(event: dict):
+    """Why this event closes the Python RX delivery fence, or None."""
+    if event.get('stale_epoch'):
+        return None
+    name = str(event.get('event_name', ''))
+    if name in _RX_IQ_REVOKING_EVENTS:
+        return name
+    for key in ('event_type_unknown', 'validity_untrusted'):
+        if event.get(key):
+            return f'{name}:{key}'
+    for key in ('iq_valid', 'rx_epoch_valid'):
+        if event.get(key) is False:
+            return f'{name}:{key}=False'
+    return None
+
+
+def _last_rx_revocation_reason(events: list):
+    reason = None
+    for event in events:
+        reason = _rx_revocation_reason(event) or reason
+    return reason
+
+
 def _rx_delivery_revoked_after_events(revoked: bool, events: list) -> bool:
     """Apply ordered event evidence to the Python RX delivery fence."""
     for event in events:
         if event.get('stale_epoch'):
             continue
         name = str(event.get('event_name', ''))
-        if (name in _RX_IQ_REVOKING_EVENTS or
-                event.get('event_type_unknown') or
-                event.get('validity_untrusted') or
-                event.get('iq_valid') is False or
-                event.get('rx_epoch_valid') is False):
+        if _rx_revocation_reason(event) is not None:
             revoked = True
         elif name in ('rx_first_valid_host_data', 'rx_data_resumed'):
             if (event.get('iq_valid') is True and
@@ -2837,6 +2859,7 @@ cdef class PyBladerfDevice:
         self.__rf_event_dispatch_pending = False
         self.__rx_data_withheld = False
         self.__rx_delivery_revoked = False
+        self.__rx_delivery_revoked_reason = None
         self.__rx_delivery_epoch = None
         self.__rx_dispatch_rejected_iq = False
         self.__rx_event_dispatch_deferred = False
@@ -3302,6 +3325,9 @@ cdef class PyBladerfDevice:
                 ([event for event in notifications
                   if event.get('event_name') != 'rx_capture_closed']
                  if capture_close else notifications))
+            revocation_reason = _last_rx_revocation_reason(notifications)
+            if revocation_reason is not None:
+                self.__rx_delivery_revoked_reason = revocation_reason
             self.__rx_delivery_revoked = _rx_delivery_revoked_after_events(
                 self.__rx_delivery_revoked, notifications)
             if self.__rf_event_callback_errors.generation != callback_errors_before:
@@ -3309,6 +3335,8 @@ cdef class PyBladerfDevice:
                 # If it missed any part of this batch, keep IQ fenced until a
                 # later, complete host-data event re-establishes delivery.
                 self.__rx_delivery_revoked = True
+                self.__rx_delivery_revoked_reason = (
+                    "rf_event_callback_error")
                 current_delivery_revoked = True
             self.__rx_dispatch_rejected_iq = current_delivery_revoked
         finally:
@@ -3317,6 +3345,10 @@ cdef class PyBladerfDevice:
             self.__rf_event_dispatch_lock.release()
         return (self.__rf_event_callback_errors.generation == callback_errors_before and
                 not self.__rf_event_dispatch_pending)
+
+    def pybladerf_rx_delivery_revoked_reason(self):
+        """Event (and field) that last closed the RX delivery fence."""
+        return self.__rx_delivery_revoked_reason
 
     def pybladerf_rx_delivery_revoked(self) -> bool:
         return bool(self.__rf_event_callbacks and
@@ -4618,7 +4650,8 @@ cdef class PyBladerfDevice:
                         cbladerf.BLADERF_ERR_UNEXPECTED)
         if result == 0 and self.pybladerf_rx_delivery_revoked():
             _clear_sync_rx_output(samples, num_samples)
-            raise_error('pybladerf_sync_rx() RX delivery revoked by RF events',
+            raise_error('pybladerf_sync_rx() RX delivery revoked by RF events ('
+                        + str(self.__rx_delivery_revoked_reason) + ')',
                         cbladerf.BLADERF_ERR_UNEXPECTED)
         raise_error('pybladerf_sync_rx()', result)
 
