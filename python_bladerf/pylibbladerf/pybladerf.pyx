@@ -589,6 +589,15 @@ def _rf_event_validity_fields(event_type: int, flags: int,
                        cbladerf.BLADERF_RF_EVT_RX_EPOCH_INVALID,
                        cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED)
                    else {})}
+    if event_type == cbladerf.BLADERF_RF_EVT_RX_SWEEP_BEGIN:
+        # The RX epoch stays open and keeps admitting samples, but it no
+        # longer certifies their LO: only sweep records do.
+        return {**timestamp_fields, 'iq_valid': False,
+                'rx_sweep_active': True, 'rx_epoch_open': True}
+    if event_type == cbladerf.BLADERF_RF_EVT_RX_SWEEP_END:
+        # RX_DATA_INVALIDATED follows; a new transition certifies again.
+        return {**timestamp_fields, **invalid_rx_fields,
+                'rx_sweep_active': False}
     if event_type != cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         # RF event enums can grow independently of this wrapper. An unknown
         # event may describe either direction. An older consumer cannot
@@ -1080,6 +1089,10 @@ def _rf_event_name(event_type: int) -> str:
         return 'rx_retune_failed'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_RETUNE_STATUS_UNAVAILABLE:
         return 'rx_retune_status_unavailable'
+    if event_type == cbladerf.BLADERF_RF_EVT_RX_SWEEP_BEGIN:
+        return 'rx_sweep_begin'
+    if event_type == cbladerf.BLADERF_RF_EVT_RX_SWEEP_END:
+        return 'rx_sweep_end'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_DATA_WITHHELD:
         return 'rx_data_withheld'
     if event_type == cbladerf.BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED:
@@ -1161,6 +1174,8 @@ PYBLADERF_RX_SWEEP_F_PLL_LOCKED = cbladerf.BLADERF_RX_SWEEP_F_PLL_LOCKED
 PYBLADERF_RX_SWEEP_F_READBACK_MISMATCH = cbladerf.BLADERF_RX_SWEEP_F_READBACK_MISMATCH
 PYBLADERF_RX_SWEEP_F_CERTIFIED = cbladerf.BLADERF_RX_SWEEP_F_CERTIFIED
 PYBLADERF_RX_SWEEP_QUEUE_DEPTH = cbladerf.BLADERF_RX_SWEEP_QUEUE_DEPTH
+PYBLADERF_RF_EVT_RX_SWEEP_BEGIN = cbladerf.BLADERF_RF_EVT_RX_SWEEP_BEGIN
+PYBLADERF_RF_EVT_RX_SWEEP_END = cbladerf.BLADERF_RF_EVT_RX_SWEEP_END
 
 _RX_SWEEP_RECORD_FIELDS = (
     'sequence', 'status', 'flags', 'failure_stage', 'nios_profile',

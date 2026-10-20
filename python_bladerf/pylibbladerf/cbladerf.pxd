@@ -664,6 +664,8 @@ cdef extern from 'libbladeRF.h' nogil:
         BLADERF_RF_EVT_TX_CONFIGURATION_INVALID
         BLADERF_RF_EVT_RX_RETUNE_FAILED
         BLADERF_RF_EVT_RX_RETUNE_STATUS_UNAVAILABLE
+        BLADERF_RF_EVT_RX_SWEEP_BEGIN
+        BLADERF_RF_EVT_RX_SWEEP_END
 
     ctypedef enum bladerf_rf_nios_failure_stage:
         BLADERF_RF_NIOS_FAILURE_NONE

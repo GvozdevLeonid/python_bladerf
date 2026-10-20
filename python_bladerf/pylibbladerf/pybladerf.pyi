@@ -120,6 +120,10 @@ PYBLADERF_RX_SWEEP_F_CERTIFIED: int
 '''Success, executed timestamp valid, PLL locked, no readback mismatch'''
 PYBLADERF_RX_SWEEP_QUEUE_DEPTH: int
 '''NIOS retune queue depth of an RX sweep session'''
+PYBLADERF_RF_EVT_RX_SWEEP_BEGIN: int
+'''RF event: RX sweep session began; the RX epoch stays open but its LO claim ends'''
+PYBLADERF_RF_EVT_RX_SWEEP_END: int
+'''RF event: RX sweep session ended; RX_DATA_INVALIDATED follows'''
 
 PYBLADERF_META_STATUS_OVERRUN: int
 '''This indicates that either the host (more likely) or the FPGA is not keeping up with the incoming samples.'''
@@ -1736,7 +1740,8 @@ class PyBladerfDevice:
         A sample at RX timestamp t is certified at record k's frequency iff record k is certified, certified_start <= t,
         and t is before the scheduled_timestamp of record k + 1 (next sequence, any status). See pybladerf_rx_sweep_label().
         settle_samples are excluded after each executed_timestamp.
-        Raises PYBLADERF_ERR_UNSUPPORTED on older FPGA or when this handle has an RX epoch contract.
+        Raises PYBLADERF_ERR_UNSUPPORTED on older FPGA. With an RX epoch contract the epoch must be open (else PYBLADERF_ERR_WOULD_BLOCK);
+        it stays open during the session, rf event rx_sweep_begin marks where its LO claim ends, and pybladerf_rx_sweep_end() revokes it.
         '''
         ...
 

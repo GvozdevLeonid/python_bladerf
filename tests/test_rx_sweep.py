@@ -82,3 +82,19 @@ def test_unopened_device_reaches_native_null_check():
         device.pybladerf_rx_sweep_completions(0)
     with pytest.raises(PYBLADERF_ERR_INVAL):
         device.pybladerf_rx_sweep_end(0)
+
+
+def test_sweep_events_are_named_and_rx_only():
+    from python_bladerf.pylibbladerf import pybladerf as P
+    begin = P.PYBLADERF_RF_EVT_RX_SWEEP_BEGIN
+    end = P.PYBLADERF_RF_EVT_RX_SWEEP_END
+    assert P._rf_event_name(begin) == 'rx_sweep_begin'
+    assert P._rf_event_name(end) == 'rx_sweep_end'
+    begin_fields = P._rf_event_validity_fields(begin, 0)
+    end_fields = P._rf_event_validity_fields(end, 0)
+    # The epoch stays open; only the LO certificate moves to sweep records.
+    assert begin_fields['iq_valid'] is False
+    assert begin_fields['rx_sweep_active'] is True
+    assert 'event_type_unknown' not in begin_fields
+    assert 'tx_valid' not in begin_fields and 'tx_valid' not in end_fields
+    assert end_fields['rx_sweep_active'] is False
