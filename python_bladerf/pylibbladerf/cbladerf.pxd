@@ -971,3 +971,14 @@ cdef extern from 'bladeRF2.h' nogil:
         uint32_t region
 
     int bladerf_get_nios_ram_usage(bladerf *dev, bladerf_nios_ram_usage *usage)
+
+    struct bladerf_nios_i2c_diag:
+        uint32_t regs
+        uint32_t core
+        uint32_t failure
+        uint32_t failures
+        uint32_t recovery
+
+    int bladerf_get_nios_i2c_diag(bladerf *dev, bladerf_nios_i2c_diag *diag)
+
+    int bladerf_get_fpga_image_path(bladerf *dev, char *path, size_t len)

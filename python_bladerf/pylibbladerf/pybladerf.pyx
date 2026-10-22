@@ -5939,6 +5939,42 @@ cdef class PyBladerfDevice:
             'region': usage.region,
         }
 
+    def pybladerf_get_fpga_image_path(self) -> str:
+        '''Path of the FPGA image bladerf_open() loads into an unconfigured
+        FPGA (first hostedx<size>.rbf in the libbladeRF search path).
+
+        Works on a handle opened with BLADERF_FORCE_NO_FPGA_PRESENT set.
+        Raises PYBLADERF_ERR_NO_FILE when no image is found.
+        '''
+        cdef int _ng_rc
+        cdef char _ng_path[4096]
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_fpga_image_path(
+                self.__bladerf_device, _ng_path, sizeof(_ng_path))
+        result = _ng_rc
+        raise_error('pybladerf_get_fpga_image_path()', result)
+        return _ng_path.decode('utf-8')
+
+    def pybladerf_get_nios_i2c_diag(self) -> dict:
+        '''NIOS I2C controller state and last failure (bladeRF 2 xA4).
+
+        Raw 32-bit words; layouts are documented with
+        NIOS_PKT_8x32_TARGET_I2C_DIAG in libbladeRF's nios_pkt_8x32.h.
+        '''
+        cdef int _ng_rc
+        cdef cbladerf.bladerf_nios_i2c_diag diag
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_nios_i2c_diag(self.__bladerf_device, &diag)
+        result = _ng_rc
+        raise_error('pybladerf_get_nios_i2c_diag()', result)
+        return {
+            'regs': diag.regs,
+            'core': diag.core,
+            'failure': diag.failure,
+            'failures': diag.failures,
+            'recovery': diag.recovery,
+        }
+
     # ---- new function ---- #
     def pybladerf_enable_tx_block_complete_callback(self) -> None:
         global global_callbacks
