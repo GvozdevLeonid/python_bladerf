@@ -842,6 +842,27 @@ cdef extern from 'bladeRF2.h' nogil:
 
     int bladerf_set_rx_corrections_bypass(bladerf *dev, c_bool bypass)
 
+    cdef struct bladerf_rx_spatial_fir_status:
+        uint32_t host_generation
+        uint8_t fpga_tag
+        c_bool bypass_active
+        c_bool identity
+        c_bool both_lanes
+        c_bool sat_rx1
+        c_bool sat_rx2
+        uint8_t rx_epoch_id
+        uint32_t rx_transaction_id
+
+    int bladerf_set_rx_spatial_fir(bladerf *dev, const int16_t coef[2][2][5][2])
+
+    int bladerf_get_rx_spatial_fir(bladerf *dev, int16_t coef[2][2][5][2],
+        bladerf_rx_spatial_fir_status *st)
+
+    int bladerf_reset_rx_spatial_fir(bladerf *dev)
+
+    int bladerf_get_rx_spatial_fir_status(bladerf *dev,
+        bladerf_rx_spatial_fir_status *st)
+
     int bladerf_get_bias_tee(bladerf *dev, int ch, c_bool *enable)
 
     int bladerf_set_bias_tee(bladerf *dev, int ch, c_bool enable)

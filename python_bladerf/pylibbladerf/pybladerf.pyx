@@ -2842,6 +2842,20 @@ cdef void __tx_complete_callback_SC8_Q7(cbladerf.bladerf *dev, cbladerf.bladerf_
             stream.error_code = PYBLADERF_CALLBACK_ERROR
 
 
+cdef dict _rx_spatial_fir_status_dict(cbladerf.bladerf_rx_spatial_fir_status *st):
+    return {
+        'host_generation': st.host_generation,
+        'fpga_tag': st.fpga_tag,
+        'bypass_active': bool(st.bypass_active),
+        'identity': bool(st.identity),
+        'both_lanes': bool(st.both_lanes),
+        'sat_rx1': bool(st.sat_rx1),
+        'sat_rx2': bool(st.sat_rx2),
+        'rx_epoch_id': st.rx_epoch_id,
+        'rx_transaction_id': st.rx_transaction_id,
+    }
+
+
 cdef class PyBladerfDevice:
 
     def __cinit__(self):
@@ -5671,6 +5685,54 @@ cdef class PyBladerfDevice:
         result = _ng_rc
         raise_error('pybladerf_get_gain_target()', result)
         return gain_target
+
+    def pybladerf_set_rx_spatial_fir(self, coef) -> None:
+        """Load a Q2.14 2x2 complex 5-tap bank; coef[out][in][tap][re/im], int16 (2,2,5,2)."""
+        if not isinstance(coef, np.ndarray) or coef.dtype != np.int16:
+            raise ValueError('coef must be a numpy int16 array')
+        if coef.shape != (2, 2, 5, 2):
+            raise ValueError(f'coef must have shape (2, 2, 5, 2), got {coef.shape}')
+        cdef int16_t[2][2][5][2] bank
+        cdef const int16_t[:, :, :, ::1] view = np.ascontiguousarray(coef)
+        cdef int i, j, k, c
+        for i in range(2):
+            for j in range(2):
+                for k in range(5):
+                    for c in range(2):
+                        bank[i][j][k][c] = view[i, j, k, c]
+        result = cbladerf.bladerf_set_rx_spatial_fir(self.__bladerf_device, bank)
+        self.pybladerf_dispatch_rf_events()
+        raise_error('pybladerf_set_rx_spatial_fir()', result)
+
+    def pybladerf_get_rx_spatial_fir(self) -> tuple[np.ndarray, dict]:
+        """Active bank (int16 (2,2,5,2)) and status dict."""
+        cdef int16_t[2][2][5][2] bank
+        cdef cbladerf.bladerf_rx_spatial_fir_status st
+        cdef int i, j, k, c
+        memset(&st, 0, sizeof(st))
+        memset(bank, 0, sizeof(bank))
+        result = cbladerf.bladerf_get_rx_spatial_fir(self.__bladerf_device, bank, &st)
+        raise_error('pybladerf_get_rx_spatial_fir()', result)
+        out = np.zeros((2, 2, 5, 2), dtype=np.int16)
+        for i in range(2):
+            for j in range(2):
+                for k in range(5):
+                    for c in range(2):
+                        out[i, j, k, c] = bank[i][j][k][c]
+        return out, _rx_spatial_fir_status_dict(&st)
+
+    def pybladerf_reset_rx_spatial_fir(self) -> None:
+        """Force the RX spatial FIR to identity (pass-through)."""
+        result = cbladerf.bladerf_reset_rx_spatial_fir(self.__bladerf_device)
+        self.pybladerf_dispatch_rf_events()
+        raise_error('pybladerf_reset_rx_spatial_fir()', result)
+
+    def pybladerf_get_rx_spatial_fir_status(self) -> dict:
+        cdef cbladerf.bladerf_rx_spatial_fir_status st
+        memset(&st, 0, sizeof(st))
+        result = cbladerf.bladerf_get_rx_spatial_fir_status(self.__bladerf_device, &st)
+        raise_error('pybladerf_get_rx_spatial_fir_status()', result)
+        return _rx_spatial_fir_status_dict(&st)
 
     def pybladerf_get_pll_lock_state(self) -> bool:
         cdef int _ng_rc
