@@ -5700,7 +5700,10 @@ cdef class PyBladerfDevice:
                 for k in range(5):
                     for c in range(2):
                         bank[i][j][k][c] = view[i, j, k, c]
-        result = cbladerf.bladerf_set_rx_spatial_fir(self.__bladerf_device, bank)
+        cdef int _ng_rc
+        with nogil:
+            _ng_rc = cbladerf.bladerf_set_rx_spatial_fir(self.__bladerf_device, bank)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_set_rx_spatial_fir()', result)
 
@@ -5711,7 +5714,10 @@ cdef class PyBladerfDevice:
         cdef int i, j, k, c
         memset(&st, 0, sizeof(st))
         memset(bank, 0, sizeof(bank))
-        result = cbladerf.bladerf_get_rx_spatial_fir(self.__bladerf_device, bank, &st)
+        cdef int _ng_rc
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_spatial_fir(self.__bladerf_device, bank, &st)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_spatial_fir()', result)
         out = np.zeros((2, 2, 5, 2), dtype=np.int16)
         for i in range(2):
@@ -5723,14 +5729,20 @@ cdef class PyBladerfDevice:
 
     def pybladerf_reset_rx_spatial_fir(self) -> None:
         """Force the RX spatial FIR to identity (pass-through)."""
-        result = cbladerf.bladerf_reset_rx_spatial_fir(self.__bladerf_device)
+        cdef int _ng_rc
+        with nogil:
+            _ng_rc = cbladerf.bladerf_reset_rx_spatial_fir(self.__bladerf_device)
+        result = _ng_rc
         self.pybladerf_dispatch_rf_events()
         raise_error('pybladerf_reset_rx_spatial_fir()', result)
 
     def pybladerf_get_rx_spatial_fir_status(self) -> dict:
         cdef cbladerf.bladerf_rx_spatial_fir_status st
         memset(&st, 0, sizeof(st))
-        result = cbladerf.bladerf_get_rx_spatial_fir_status(self.__bladerf_device, &st)
+        cdef int _ng_rc
+        with nogil:
+            _ng_rc = cbladerf.bladerf_get_rx_spatial_fir_status(self.__bladerf_device, &st)
+        result = _ng_rc
         raise_error('pybladerf_get_rx_spatial_fir_status()', result)
         return _rx_spatial_fir_status_dict(&st)
 

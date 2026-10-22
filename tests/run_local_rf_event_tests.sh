@@ -99,7 +99,7 @@ esac
 
 "$python_bin" -c 'import importlib; from python_bladerf._build_identity import wrapper_source_identity; expected = wrapper_source_identity(); names = ("python_bladerf.pylibbladerf.pybladerf", "python_bladerf.pybladerf_tools.pybladerf_sweep", "python_bladerf.pybladerf_tools.pybladerf_scan", "python_bladerf.pybladerf_tools.pybladerf_transfer"); modules = [importlib.import_module(name) for name in names]; identities = {module.pybladerf_wrapper_source_identity() for module in modules}; assert identities == {expected}, f"stale Cython extension: embedded {identities}, current source {expected}"'
 
-for api in pybladerf_add_rf_event_callback pybladerf_rf_events_since pybladerf_rx_transition_get_events pybladerf_sync_tx; do
+for api in pybladerf_add_rf_event_callback pybladerf_rf_events_since pybladerf_rx_transition_get_events pybladerf_sync_tx pybladerf_set_rx_spatial_fir pybladerf_reset_rx_spatial_fir pybladerf_get_rx_spatial_fir_status; do
     "$python_bin" -c "from python_bladerf.pylibbladerf.pybladerf import PyBladerfDevice; assert hasattr(PyBladerfDevice, '$api'), '$api missing from imported extension'"
 done
 
