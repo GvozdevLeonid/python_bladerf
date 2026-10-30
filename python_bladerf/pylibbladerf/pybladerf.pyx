@@ -3712,8 +3712,8 @@ cdef class PyBladerfDevice:
     def pybladerf_rx_transition_get_nios_timing(self, transaction_id) -> dict:
         """Return the NIOS RX fastlock duration retained for a transaction.
 
-        `device_duration_ticks` is a raw module time-tamer delta and is
-        separate from host-monotonic USB OUT/IN event timestamps.
+        Device duration and its four stage fields are raw module time-tamer
+        ticks. They are separate from host-monotonic USB event timestamps.
         """
         cdef int _ng_rc
         cdef uint32_t _ng_a1
@@ -3730,6 +3730,11 @@ cdef class PyBladerfDevice:
             'nios_retune_observed': bool(timing.nios_retune_observed),
             'device_duration_valid': bool(timing.device_duration_valid),
             'device_duration_ticks': timing.device_duration_ticks,
+            'timing_valid_mask': timing.timing_valid_mask,
+            'profile_load_ticks': timing.profile_load_ticks,
+            'gain_table_ticks': timing.gain_table_ticks,
+            'pll_ticks': timing.pll_ticks,
+            'other_ticks': timing.other_ticks,
         }
 
     def pybladerf_get_rfic_temperature(self) -> float:

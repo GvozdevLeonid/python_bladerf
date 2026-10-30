@@ -785,7 +785,12 @@ cdef extern from 'libbladeRF.h' nogil:
         c_bool transaction_retained
         c_bool nios_retune_observed
         c_bool device_duration_valid
+        uint8_t timing_valid_mask
         uint64_t device_duration_ticks
+        uint32_t profile_load_ticks
+        uint32_t gain_table_ticks
+        uint32_t pll_ticks
+        uint32_t other_ticks
 
     cdef struct bladerf_rx_transition_request:
         uint64_t target_frequency_hz
