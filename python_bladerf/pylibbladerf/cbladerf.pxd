@@ -791,6 +791,8 @@ cdef extern from 'libbladeRF.h' nogil:
         uint32_t gain_table_ticks
         uint32_t pll_ticks
         uint32_t other_ticks
+        uint32_t gain_loader_active_ticks
+        uint32_t gain_loader_gap_ticks
 
     cdef struct bladerf_rx_transition_request:
         uint64_t target_frequency_hz
