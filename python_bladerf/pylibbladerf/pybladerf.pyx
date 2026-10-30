@@ -3737,6 +3737,8 @@ cdef class PyBladerfDevice:
             'other_ticks': timing.other_ticks,
             'gain_loader_active_ticks': timing.gain_loader_active_ticks,
             'gain_loader_gap_ticks': timing.gain_loader_gap_ticks,
+            'gain_loader_spi_command_us': timing.gain_loader_spi_command_us,
+            'gain_loader_service_us': timing.gain_loader_service_us,
         }
 
     def pybladerf_get_rfic_temperature(self) -> float:
