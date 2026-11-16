@@ -4190,6 +4190,32 @@ cdef class PyBladerfDevice:
         raise_error('pybladerf_get_quick_tune()', result)
         return quick_tune
 
+    def pybladerf_free_quick_tune(self, channel, quick_tune) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        cdef pybladerf_quick_tune quick_tune_link
+        cdef const cbladerf.bladerf_quick_tune * _ng_a2
+        if not isinstance(quick_tune, pybladerf_quick_tune):
+            raise TypeError('quick_tune must be a pybladerf_quick_tune')
+        quick_tune_link = quick_tune
+        channel = _validate_channel(channel)
+        _ng_a1 = channel
+        _ng_a2 = quick_tune_link.get_ptr()
+        with nogil:
+            _ng_rc = cbladerf.bladerf_free_quick_tune(self.__bladerf_device, _ng_a1, _ng_a2)
+        result = _ng_rc
+        raise_error('pybladerf_free_quick_tune()', result)
+
+    def pybladerf_reset_quick_tunes(self, channel) -> None:
+        cdef int _ng_rc
+        cdef int _ng_a1
+        channel = _validate_channel(channel)
+        _ng_a1 = channel
+        with nogil:
+            _ng_rc = cbladerf.bladerf_reset_quick_tunes(self.__bladerf_device, _ng_a1)
+        result = _ng_rc
+        raise_error('pybladerf_reset_quick_tunes()', result)
+
     def pybladerf_get_quick_tune_profile(self, channel, quick_tune) -> bytes:
         cdef int _ng_rc
         cdef int _ng_a1

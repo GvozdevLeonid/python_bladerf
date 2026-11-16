@@ -321,6 +321,10 @@ cdef extern from 'libbladeRF.h' nogil:
 
     int bladerf_get_quick_tune(bladerf *dev, int ch, bladerf_quick_tune *quick_tune)
 
+    int bladerf_free_quick_tune(bladerf *dev, int ch, const bladerf_quick_tune *quick_tune)
+
+    int bladerf_reset_quick_tunes(bladerf *dev, int ch)
+
     enum: BLADERF_QUICK_TUNE_PROFILE_LEN
     enum: BLADERF_QUICK_TUNE_NIOS_SLOTS
 

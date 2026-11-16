@@ -1716,6 +1716,20 @@ class PyBladerfDevice:
         '''
         ...
 
+    def pybladerf_free_quick_tune(self, channel: int, quick_tune: pybladerf_quick_tune) -> None:
+        '''
+        Release the NIOS quick tune slot held by a quick tune from pybladerf_get_quick_tune() or pybladerf_load_quick_tune_profile().
+
+        Slots stay reserved until released. A quick tune must not be used after it is freed. No-op on bladeRF 1.
+        '''
+        ...
+
+    def pybladerf_reset_quick_tunes(self, channel: int) -> None:
+        '''
+        Release every quick tune slot of the channel's direction (RX or TX); all quick tunes obtained for it become invalid. No-op on bladeRF 1.
+        '''
+        ...
+
     def pybladerf_get_quick_tune_profile(self, channel: int, quick_tune: pybladerf_quick_tune) -> bytes:
         '''
         Copy the fastlock profile behind a bladeRF 2 quick tune into a PYBLADERF_QUICK_TUNE_PROFILE_LEN-byte image.
