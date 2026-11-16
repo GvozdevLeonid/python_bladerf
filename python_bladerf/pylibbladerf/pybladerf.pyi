@@ -1734,7 +1734,7 @@ class PyBladerfDevice:
         '''
         Copy the fastlock profile behind a bladeRF 2 quick tune into a PYBLADERF_QUICK_TUNE_PROFILE_LEN-byte image.
 
-        Read it right after pybladerf_get_quick_tune(): later quick tunes may reuse the same NIOS slot.
+        The quick tune must still be allocated (not freed).
         Requires bladeRF 2 FPGA >= v0.31.0, otherwise raises PYBLADERF_ERR_UNSUPPORTED.
         '''
         ...
@@ -1748,7 +1748,7 @@ class PyBladerfDevice:
         The caller owns slot allocation: never pass the slot of a scheduled retune still pending on this direction, nor the slot being applied.
         That case raises PYBLADERF_ERR_WOULD_BLOCK and is retryable after the pending retune completes.
         With Q scheduled retunes in flight, rotating over at least Q + 1 slots never blocks.
-        Do not mix with pybladerf_get_quick_tune() on one direction; it allocates from the same slots.
+        pybladerf_get_quick_tune() allocates from the same pool and never returns a slot loaded here until it is released with pybladerf_free_quick_tune() or pybladerf_reset_quick_tunes(); this call marks the slot allocated, so release slots you stop using.
         '''
         ...
 
