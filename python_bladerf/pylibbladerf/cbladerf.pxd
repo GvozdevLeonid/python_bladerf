@@ -48,6 +48,13 @@ cdef extern from 'bladerf_stream.h' nogil:
 
 cdef extern from 'libbladeRF.h' nogil:
 
+    const int BLADERF_ERR_UNEXPECTED
+    const int BLADERF_ERR_MEM
+    const int BLADERF_ERR_WOULD_BLOCK
+    const int BLADERF_ERR_CALLBACK
+    const int BLADERF_ERR_ABORTED
+    const int BLADERF_ERR_RX_HOST_STARVED
+
     cdef struct bladerf:
         pass
 
@@ -314,6 +321,58 @@ cdef extern from 'libbladeRF.h' nogil:
 
     int bladerf_get_quick_tune(bladerf *dev, int ch, bladerf_quick_tune *quick_tune)
 
+    int bladerf_free_quick_tune(bladerf *dev, int ch, const bladerf_quick_tune *quick_tune)
+
+    int bladerf_reset_quick_tunes(bladerf *dev, int ch)
+
+    enum: BLADERF_QUICK_TUNE_PROFILE_LEN
+    enum: BLADERF_QUICK_TUNE_NIOS_SLOTS
+
+    int bladerf_get_quick_tune_profile(bladerf *dev, int ch, const bladerf_quick_tune *quick_tune, uint8_t *profile)
+
+    int bladerf_load_quick_tune_profile(bladerf *dev, int ch, const uint8_t *profile, uint16_t nios_slot, bladerf_quick_tune *quick_tune)
+
+    ctypedef enum bladerf_rx_sweep_status:
+        BLADERF_RX_SWEEP_SUCCESS
+        BLADERF_RX_SWEEP_FAILED
+        BLADERF_RX_SWEEP_LOST
+        BLADERF_RX_SWEEP_CANCELLED
+        BLADERF_RX_SWEEP_END
+
+    enum: BLADERF_RX_SWEEP_F_EXECUTED_VALID
+    enum: BLADERF_RX_SWEEP_F_PLL_LOCKED
+    enum: BLADERF_RX_SWEEP_F_READBACK_MISMATCH
+    enum: BLADERF_RX_SWEEP_F_CERTIFIED
+    enum: BLADERF_RX_SWEEP_F_READBACK_VALID
+    enum: BLADERF_RX_SWEEP_QUEUE_DEPTH
+
+    cdef struct bladerf_rx_sweep_record:
+        uint32_t sequence
+        uint8_t status
+        uint8_t flags
+        uint8_t failure_stage
+        uint16_t nios_profile
+        uint64_t frequency
+        uint64_t readback_frequency
+        uint64_t scheduled_timestamp
+        uint64_t executed_timestamp
+        uint64_t certified_start
+
+    int bladerf_rx_sweep_begin(bladerf *dev, int ch, uint64_t settle_samples)
+
+    int bladerf_rx_sweep_schedule(bladerf *dev, int ch, uint64_t timestamp, uint64_t frequency, const bladerf_quick_tune *quick_tune, uint32_t *sequence)
+
+    int bladerf_rx_sweep_completions(bladerf *dev, int ch, bladerf_rx_sweep_record *records, unsigned int max_records, unsigned int *count)
+
+    int bladerf_rx_sweep_end(bladerf *dev, int ch)
+
+    c_bool bladerf_rx_sweep_label(const bladerf_rx_sweep_record *records, unsigned int count, uint64_t timestamp, unsigned int *index)
+
+    const uint64_t BLADERF_RX_GAIN_TABLE_REGION_0_END_HZ
+    const uint64_t BLADERF_RX_GAIN_TABLE_REGION_1_END_HZ
+
+    unsigned int bladerf_rx_gain_table_region(uint64_t frequency)
+
     ctypedef enum bladerf_correction:
         BLADERF_CORR_DCOFF_I
         BLADERF_CORR_DCOFF_Q
@@ -337,7 +396,10 @@ cdef extern from 'libbladeRF.h' nogil:
         uint32_t flags
         uint32_t status
         unsigned int actual_count
-        uint8_t reserved[32]
+        uint8_t rx_epoch_id
+        uint8_t rx_epoch_id_valid
+        uint8_t rx_clipping_flags
+        uint8_t reserved[29]
 
     int bladerf_interleave_stream_buffer(bladerf_channel_layout layout, bladerf_format format, unsigned int buffer_size, void *samples)
 
@@ -346,6 +408,7 @@ cdef extern from 'libbladeRF.h' nogil:
     int bladerf_enable_module(bladerf *dev, int ch, c_bool enable)
 
     int bladerf_get_timestamp(bladerf *dev, bladerf_direction dir, uint64_t *timestamp)
+    int bladerf_get_loss_event_count(bladerf *dev, bladerf_direction dir, uint64_t *count)
 
     int bladerf_sync_config(bladerf *dev, bladerf_channel_layout layout, bladerf_format format, unsigned int num_buffers, unsigned int buffer_size, unsigned int num_transfers, unsigned int stream_timeout)
 
@@ -354,6 +417,7 @@ cdef extern from 'libbladeRF.h' nogil:
     int bladerf_sync_rx(bladerf *dev, void *samples, unsigned int num_samples, bladerf_metadata *metadata, unsigned int timeout_ms)
 
     void *BLADERF_STREAM_NO_DATA
+    void *BLADERF_STREAM_REUSE_BUFFER
 
     ctypedef void *(*bladerf_stream_cb)(bladerf *dev, bladerf_stream *stream, bladerf_metadata *meta, void *samples, size_t num_samples, void *user_data)
 
@@ -470,6 +534,8 @@ cdef extern from 'libbladeRF.h' nogil:
 
     int bladerf_config_gpio_write(bladerf *dev, uint32_t val)
 
+    int bladerf_config_gpio_write_raw(bladerf *dev, uint32_t val)
+
     int bladerf_erase_flash(bladerf *dev, uint32_t erase_block, uint32_t count)
 
     int bladerf_erase_flash_bytes(bladerf *dev, uint32_t address, uint32_t length)
@@ -506,12 +572,8 @@ cdef extern from 'libbladeRF.h' nogil:
         uint64_t freq
         double gain_corr
     
-    ctypedef enum gain_cal_state:
-        BLADERF_GAIN_CAL_UNINITIALIZED,
-        BLADERF_GAIN_CAL_LOADED,
-        BLADERF_GAIN_CAL_UNLOADED
-
     cdef struct bladerf_gain_cal_tbl:
+        bladerf_version version
         int ch
         c_bool enabled
         uint32_t n_entries
@@ -520,14 +582,18 @@ cdef extern from 'libbladeRF.h' nogil:
         bladerf_gain_cal_entry *entries
         int gain_target
         size_t file_path_len
-        char *filepath
-        gain_cal_state state
+        char *file_path
+        int state  # enum gain_cal_state, nested in the C struct (invisible to C++)
 
-    int bladerf_load_gain_calibration(bladerf *dev, int ch, char *cal_file_loc)
+    int bladerf_load_gain_calibration(bladerf *dev, int ch, const char *cal_file_loc)
 
     int bladerf_enable_gain_calibration(bladerf *dev, int ch, c_bool en)
 
-    int bladerf_get_gain_calibration(bladerf *dev, int ch, bladerf_gain_cal_tbl *tbl)
+    int bladerf_get_gain_calibration(bladerf *dev, int ch, const bladerf_gain_cal_tbl **tbl)
+
+    int bladerf_get_gain_calibration_copy(bladerf *dev, int ch, bladerf_gain_cal_tbl *copy)
+
+    void bladerf_free_gain_calibration_copy(bladerf_gain_cal_tbl *copy)
 
     int bladerf_get_gain_target(bladerf *dev, int ch, int *gain_target)
 
@@ -546,7 +612,272 @@ cdef extern from 'libbladeRF.h' nogil:
 
     const char *bladerf_strerror(int error)
 
+    # ADR-0207 BLADE_RF_EVENT_DRIVEN_RF_STATE_001
+    ctypedef enum bladerf_rf_state:
+        BLADERF_RF_STATE_IDLE
+        BLADERF_RF_STATE_CONFIG_PENDING
+        BLADERF_RF_STATE_SPI_PROGRAMMING
+        BLADERF_RF_STATE_PLL_ACQUIRING
+        BLADERF_RF_STATE_PLL_LOCKED
+        BLADERF_RF_STATE_CALIBRATING
+        BLADERF_RF_STATE_RX_PATH_ARMING
+        BLADERF_RF_STATE_RX_DATA_INVALID
+        BLADERF_RF_STATE_RX_DATA_VALID
+        BLADERF_RF_STATE_ERROR
+
+    ctypedef enum bladerf_rf_event_type:
+        BLADERF_RF_EVT_CONFIG_ACCEPTED
+        BLADERF_RF_EVT_SPI_DONE
+        BLADERF_RF_EVT_RX_PLL_LOCKED
+        BLADERF_RF_EVT_ENSM_RX
+        BLADERF_RF_EVT_RX_BBDC_CAL_DONE
+        BLADERF_RF_EVT_RX_RFDC_CAL_DONE
+        BLADERF_RF_EVT_RX_QUAD_CAL_DONE
+        BLADERF_RF_EVT_RX_DATAPATH_ARMED
+        BLADERF_RF_EVT_RX_EPOCH_INVALID
+        BLADERF_RF_EVT_RX_EPOCH_VALID
+        BLADERF_RF_EVT_ERROR
+        BLADERF_RF_EVT_LO_SET_RETURNED
+        BLADERF_RF_EVT_LO_READBACK_MATCH
+        BLADERF_RF_EVT_RX_FIRST_VALID_HOST_DATA
+        BLADERF_RF_EVT_SPI_WRITE_BEGIN
+        BLADERF_RF_EVT_CONTROL_PLANE_CONFIRMED
+        BLADERF_RF_EVT_NIOS_RETUNE_BEGIN
+        BLADERF_RF_EVT_NIOS_RETUNE_USB_OUT_DONE
+        BLADERF_RF_EVT_NIOS_RETUNE_RESPONSE
+        BLADERF_RF_EVT_RX_DATA_INVALIDATED
+        BLADERF_RF_EVT_RX_STREAM_OVERRUN
+        BLADERF_RF_EVT_RX_FORMAT_UNSUPPORTED
+        BLADERF_RF_EVT_RX_DATA_WITHHELD
+        BLADERF_RF_EVT_RX_EPOCH_ABORT_FAILED
+        BLADERF_RF_EVT_RX_DATA_RESUMED
+        BLADERF_RF_EVT_RX_BBPLL_LOCKED
+        BLADERF_RF_EVT_RX_LAYOUT_UNSUPPORTED
+        BLADERF_RF_EVT_RX_INVALIDATION_CHANNEL
+        BLADERF_RF_EVT_RX_CAPTURE_CLOSED
+        BLADERF_RF_EVT_RX_ADC_CLIPPING
+        BLADERF_RF_EVT_TX_LINK_VALID
+        BLADERF_RF_EVT_TX_UNDERRUN
+        BLADERF_RF_EVT_TX_LINK_FAULT
+        BLADERF_RF_EVT_TX_STATUS_UNAVAILABLE
+        BLADERF_RF_EVT_TX_STREAM_STOPPED
+        BLADERF_RF_EVT_TX_COUNTER_RESET
+        BLADERF_RF_EVT_TX_STATUS_RECOVERED
+        BLADERF_RF_EVT_TX_EPOCH_INVALID
+        BLADERF_RF_EVT_TX_TRANSPORT_ERROR
+        BLADERF_RF_EVT_TX_RFIC_STATE_VALID
+        BLADERF_RF_EVT_TX_RFIC_STATE_INVALID
+        BLADERF_RF_EVT_TX_RETUNE_FAILED
+        BLADERF_RF_EVT_TX_RETUNE_PENDING
+        BLADERF_RF_EVT_TX_RETUNE_APPLIED
+        BLADERF_RF_EVT_TX_RETUNE_COMPLETION_LOST
+        BLADERF_RF_EVT_TX_RETUNE_VALID
+        BLADERF_RF_EVT_TX_FREQUENCY_INVALID
+        BLADERF_RF_EVT_TX_CONFIGURATION_INVALID
+        BLADERF_RF_EVT_RX_RETUNE_FAILED
+        BLADERF_RF_EVT_RX_RETUNE_STATUS_UNAVAILABLE
+        BLADERF_RF_EVT_RX_SWEEP_BEGIN
+        BLADERF_RF_EVT_RX_SWEEP_END
+
+    ctypedef enum bladerf_rf_nios_failure_stage:
+        BLADERF_RF_NIOS_FAILURE_NONE
+        BLADERF_RF_NIOS_FAILURE_INVALID_REQUEST
+        BLADERF_RF_NIOS_FAILURE_TIMER_READ
+        BLADERF_RF_NIOS_FAILURE_QUEUE_FULL
+        BLADERF_RF_NIOS_FAILURE_INVALID_TIMESTAMP
+        BLADERF_RF_NIOS_FAILURE_PROFILE_SLOT_BUSY
+        BLADERF_RF_NIOS_FAILURE_PROFILE_LOAD
+        BLADERF_RF_NIOS_FAILURE_PEER_FREQUENCY_UNKNOWN
+        BLADERF_RF_NIOS_FAILURE_FASTLOCK_SETUP_WRITE
+        BLADERF_RF_NIOS_FAILURE_PLL_STATUS_READ
+        BLADERF_RF_NIOS_FAILURE_PLL_LOCK_TIMEOUT
+        BLADERF_RF_NIOS_FAILURE_RF_PORT_SELECT
+        BLADERF_RF_NIOS_FAILURE_SPDT_SELECT
+        BLADERF_RF_NIOS_FAILURE_LO_READBACK
+        BLADERF_RF_NIOS_FAILURE_TX_QUAD_CALIBRATION
+        BLADERF_RF_NIOS_FAILURE_RFIC_FAULTED
+        BLADERF_RF_NIOS_FAILURE_SCHEDULE
+        BLADERF_RF_NIOS_FAILURE_TIMER_STOPPED
+        BLADERF_RF_NIOS_FAILURE_INTERNAL
+
+    const uint32_t BLADERF_RF_REQUIRE_PLL_LOCKED
+    const uint32_t BLADERF_RF_REQUIRE_ENSM_RX
+    const uint32_t BLADERF_RF_REQUIRE_DATAPATH_ARMED
+    const uint32_t BLADERF_RF_REQUIRE_EPOCH_VALID
+    const uint32_t BLADERF_RF_REQUIRE_BBPLL_LOCKED
+    const uint32_t BLADERF_RF_REQUIRE_FIRST_HOST_DATA
+    const uint32_t BLADERF_RF_REQUIRE_RX_X2_HOST_DATA
+    const uint32_t BLADERF_RF_REQUIRE_RX_RFDC_CAL_DONE
+    const uint32_t BLADERF_RF_INVALIDATE_FREQUENCY
+    const uint32_t BLADERF_RF_INVALIDATE_SAMPLE_RATE
+    const uint32_t BLADERF_RF_INVALIDATE_BANDWIDTH
+    const uint32_t BLADERF_RF_INVALIDATE_GAIN
+    const uint32_t BLADERF_RF_INVALIDATE_GAIN_MODE
+    const uint32_t BLADERF_RF_INVALIDATE_RF_PORT
+    const uint32_t BLADERF_RF_INVALIDATE_CORRECTION
+    const uint32_t BLADERF_RF_INVALIDATE_RX_MUX
+    const uint32_t BLADERF_RF_INVALIDATE_LOOPBACK
+    const uint32_t BLADERF_RF_INVALIDATE_MODULE
+    const uint32_t BLADERF_RF_INVALIDATE_RFIC_REG
+    const uint32_t BLADERF_RF_INVALIDATE_RX_FIR
+    const uint32_t BLADERF_RF_INVALIDATE_CLOCK
+    const uint32_t BLADERF_RF_INVALIDATE_STREAM_CONFIG
+    const uint32_t BLADERF_RF_INVALIDATE_TUNING_MODE
+    const uint32_t BLADERF_RF_INVALIDATE_DEVICE_RESET
+    const uint32_t BLADERF_RF_INVALIDATE_FPGA_RELOAD
+    const uint32_t BLADERF_RF_INVALIDATE_BOOTLOADER
+    const uint32_t BLADERF_RF_INVALIDATE_FPGA_RX_FAULT
+    const uint32_t BLADERF_RF_FPGA_RX_FAULT_CAUSES_VALID
+    const uint32_t BLADERF_RF_FPGA_RX_FAULT_SPEED_MISMATCH
+    const uint32_t BLADERF_RF_FPGA_RX_FAULT_START_NO_PROGRESS
+    const uint32_t BLADERF_RF_FPGA_RX_FAULT_GPIF_TIMEOUT
+    const uint32_t BLADERF_RF_FPGA_RX_FAULT_PROTOCOL_ERROR
+    const uint32_t BLADERF_RF_FPGA_RX_FAULT_FIFO_ABORT
+    const uint32_t BLADERF_RF_INVALIDATE_FPGA_STATUS_UNAVAILABLE
+    const uint32_t BLADERF_RF_INVALIDATE_RFIC_PLL_UNLOCKED
+    const uint32_t BLADERF_RF_INVALIDATE_RFIC_ENSM_NOT_RX
+    const uint32_t BLADERF_RF_INVALIDATE_RFIC_STATUS_UNAVAILABLE
+    const uint32_t BLADERF_RF_INVALIDATE_RFIC_BBPLL_UNLOCKED
+    const uint32_t BLADERF_RF_INVALIDATE_FPGA_RX_LOSS_STATUS_UNAVAILABLE
+    const uint32_t BLADERF_RF_INVALIDATE_TX_FIR
+    const uint32_t BLADERF_RF_INVALIDATE_CONFIG_GPIO
+    const uint32_t BLADERF_RF_INVALIDATE_WISHBONE
+    const uint32_t BLADERF_RF_INVALIDATE_FEATURE
+    const uint32_t BLADERF_RF_INVALIDATE_RX_CHANNEL_STATE_CHANGED
+    const uint32_t BLADERF_RF_INVALIDATE_RX_CHANNEL_STATUS_UNAVAILABLE
+    const uint32_t BLADERF_RF_INVALIDATE_TRIGGER
+    const uint32_t BLADERF_RF_STREAM_STATUS_OVERRUN
+    const uint32_t BLADERF_RF_STREAM_STATUS_FPGA_RX_LOSS
+    const uint32_t BLADERF_RF_STREAM_STATUS_SYNC_RX_QUEUE
+    const uint32_t BLADERF_RF_STREAM_STATUS_ASYNC_USB
+    const uint32_t BLADERF_RF_STREAM_STATUS_TIMESTAMP_DISCONTINUITY
+    const uint32_t BLADERF_RF_STREAM_STATUS_RUNTIME_STATE_FAULT
+    const uint32_t BLADERF_RF_STREAM_STATUS_SYNC_RX_RING_FULL
+    const uint32_t BLADERF_RF_STREAM_STATUS_SYNC_RX_REORDER
+    const uint32_t BLADERF_RF_STREAM_STATUS_SYNC_RX_SEQUENCE_TRACKER
+    const uint32_t BLADERF_RF_EVENT_F_FPGA_TIMESTAMP_VALID
+    const uint32_t BLADERF_RF_EVENT_F_NIOS_FAILURE_STAGE_VALID
+    const uint32_t BLADERF_RF_EVENT_F_RX_CLIPPING_RX1
+    const uint32_t BLADERF_RF_EVENT_F_RX_CLIPPING_RX2
+    const uint32_t BLADERF_RF_EVENT_F_RX_X2_LAYOUT
+    const uint32_t BLADERF_RF_EVENT_F_TRANSITION_RX2
+    const uint32_t BLADERF_RF_EVENT_F_TRANSITION_CHANNEL_VALID
+    const uint32_t BLADERF_RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN
+    const uint32_t BLADERF_RF_WITHHELD_EPOCH_UNCERTIFIED
+    const uint32_t BLADERF_RF_WITHHELD_EPOCH_OR_TIMESTAMP_MISMATCH
+    const uint32_t BLADERF_RF_WITHHELD_TIMESTAMP_DISCONTINUITY
+    const uint32_t BLADERF_RF_WITHHELD_SHORT_TRANSFER
+    const uint32_t BLADERF_RF_WITHHELD_USB_OVERFLOW
+    const uint32_t BLADERF_RF_WITHHELD_USB_TRANSFER_ERROR
+    const uint32_t BLADERF_RF_WITHHELD_USB_TIMEOUT
+    const uint32_t BLADERF_RF_WITHHELD_DEVICE_LOST
+    const uint32_t BLADERF_RF_WITHHELD_SYNC_TIMEOUT
+    const uint32_t BLADERF_RF_WITHHELD_RX_CHANNEL_SELECTION
+
+    cdef struct bladerf_rf_event:
+        uint64_t host_monotonic_ns
+        uint64_t fpga_timestamp
+        uint32_t transaction_id
+        uint32_t epoch_id
+        uint64_t requested_rx_lo_hz
+        uint64_t readback_rx_lo_hz
+        uint32_t rfic_status
+        bladerf_rf_state fpga_state
+        bladerf_rf_event_type event_type
+        uint32_t flags
+        int32_t error_code
+
+    cdef struct bladerf_rx_transition_nios_timing:
+        c_bool transaction_retained
+        c_bool nios_retune_observed
+        c_bool device_duration_valid
+        uint8_t timing_valid_mask
+        uint64_t device_duration_ticks
+        uint32_t profile_load_ticks
+        uint32_t gain_table_ticks
+        uint32_t pll_ticks
+        uint32_t other_ticks
+        uint32_t gain_loader_active_ticks
+        uint32_t gain_loader_gap_ticks
+        uint32_t gain_loader_spi_command_us
+        uint32_t gain_loader_arbiter_us
+
+    cdef struct bladerf_rx_transition_request:
+        uint64_t target_frequency_hz
+        uint32_t required_events_mask
+        uint32_t timeout_ms
+        c_bool require_rx_data_valid
+        uint32_t epoch_settle_samples
+
+    int bladerf_rx_transition_begin(bladerf *dev, int ch,
+        const bladerf_rx_transition_request *request, uint32_t *transaction_id)
+
+    int bladerf_rx_transition_begin_quick_tune(bladerf *dev, int ch,
+        const bladerf_rx_transition_request *request,
+        const bladerf_quick_tune *quick_tune, uint32_t *transaction_id)
+
+    int bladerf_rx_transition_wait(bladerf *dev, uint32_t transaction_id,
+        bladerf_rf_event *final_event, uint32_t timeout_ms)
+
+    int bladerf_rx_capture_close(bladerf *dev, int ch)
+
+    int bladerf_rx_transition_get_events(bladerf *dev,
+        uint32_t transaction_id, bladerf_rf_event *events, uint32_t capacity,
+        uint32_t *event_count, c_bool *history_complete)
+
+    int bladerf_rf_events_get_since(bladerf *dev, uint64_t after_sequence,
+        bladerf_rf_event *events, uint32_t capacity, uint32_t *event_count,
+        uint64_t *next_sequence, c_bool *history_complete)
+
+    int bladerf_rx_transition_get_nios_timing(bladerf *dev,
+        uint32_t transaction_id, bladerf_rx_transition_nios_timing *timing)
+
 cdef extern from 'bladeRF2.h' nogil:
+    ctypedef enum bladerf_bist_tone_mode:
+        BLADERF_BIST_TONE_DISABLE
+        BLADERF_BIST_TONE_TX
+        BLADERF_BIST_TONE_RX
+
+    int bladerf_set_bist_tone(bladerf *dev, bladerf_bist_tone_mode mode,
+        uint32_t frequency_hz, uint32_t level_db, uint8_t channel_mask)
+
+    int bladerf_set_rx_qec_tracking(bladerf *dev, int channel, c_bool enable)
+
+    int bladerf_get_rx_qec_tracking(bladerf *dev, int channel,
+        c_bool *enable)
+
+    int bladerf_set_rx_tracking_config(bladerf *dev, c_bool bbdc_enable,
+        c_bool rfdc_enable, uint8_t qec_mask)
+
+    int bladerf_get_rx_tracking_config(bladerf *dev, c_bool *bbdc_enable,
+        c_bool *rfdc_enable, uint8_t *qec_mask)
+
+    int bladerf_get_rx_bbdc_tracking_words(bladerf *dev, int channel,
+        uint16_t *i_word, uint16_t *q_word)
+
+    int bladerf_set_rx_corrections_bypass(bladerf *dev, c_bool bypass)
+
+    cdef struct bladerf_rx_spatial_fir_status:
+        uint32_t host_generation
+        uint8_t fpga_tag
+        c_bool bypass_active
+        c_bool identity
+        c_bool both_lanes
+        c_bool sat_rx1
+        c_bool sat_rx2
+        uint8_t rx_epoch_id
+        uint32_t rx_transaction_id
+
+    int bladerf_set_rx_spatial_fir(bladerf *dev, const int16_t coef[2][2][5][2])
+
+    int bladerf_get_rx_spatial_fir(bladerf *dev, int16_t coef[2][2][5][2],
+        bladerf_rx_spatial_fir_status *st)
+
+    int bladerf_reset_rx_spatial_fir(bladerf *dev)
+
+    int bladerf_get_rx_spatial_fir_status(bladerf *dev,
+        bladerf_rx_spatial_fir_status *st)
+
     int bladerf_get_bias_tee(bladerf *dev, int ch, c_bool *enable)
 
     int bladerf_set_bias_tee(bladerf *dev, int ch, c_bool enable)
@@ -554,6 +885,14 @@ cdef extern from 'bladeRF2.h' nogil:
     int bladerf_get_rfic_register(bladerf *dev, uint16_t address, uint8_t *val)
 
     int bladerf_set_rfic_register(bladerf *dev, uint16_t address, uint8_t val)
+    int bladerf_get_rffe_control(bladerf *dev, uint32_t *value)
+    int bladerf_get_rx_fpga_iqcor_mask(bladerf *dev, uint8_t *mask)
+    int bladerf_get_rx_fpga_adc_chan_regs(bladerf *dev, uint8_t ch, uint32_t *regs)
+    int bladerf_set_rx_fpga_iqcor_mask(bladerf *dev, uint8_t mask)
+    int bladerf_get_rx_fpga_dcfilt_mask(bladerf *dev, uint8_t *mask)
+    int bladerf_set_rx_fpga_dcfilt_mask(bladerf *dev, uint8_t mask)
+    int bladerf_get_rx_fpga_adc_channel_control(bladerf *dev, uint32_t values[4])
+    int bladerf_set_rx_fpga_adc_enable_mask(bladerf *dev, uint8_t mask)
 
     int bladerf_get_rfic_temperature(bladerf *dev, float *val)
 
@@ -639,3 +978,22 @@ cdef extern from 'bladeRF2.h' nogil:
         uint32_t rx2_spdt_port
 
     int bladerf_get_rf_switch_config(bladerf *dev, bladerf_rf_switch_config *config)
+
+    struct bladerf_nios_ram_usage:
+        uint32_t untouched
+        uint32_t heap
+        uint32_t stack
+        uint32_t region
+
+    int bladerf_get_nios_ram_usage(bladerf *dev, bladerf_nios_ram_usage *usage)
+
+    struct bladerf_nios_i2c_diag:
+        uint32_t regs
+        uint32_t core
+        uint32_t failure
+        uint32_t failures
+        uint32_t recovery
+
+    int bladerf_get_nios_i2c_diag(bladerf *dev, bladerf_nios_i2c_diag *diag)
+
+    int bladerf_get_fpga_image_path(bladerf *dev, char *path, size_t len)

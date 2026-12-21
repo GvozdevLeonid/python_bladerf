@@ -23,6 +23,11 @@
 # distutils: language = c++
 # cython: language_level = 3str
 # cython: freethreading_compatible = True
+include "../../build/wrapper_build_identity.pxi"
+
+def pybladerf_wrapper_source_identity() -> str:
+    return WRAPPER_SOURCE_ID
+
 from libc.stdint cimport uint64_t, uint32_t, uint16_t, uint8_t, uintptr_t
 from python_bladerf.pylibbladerf cimport pybladerf as c_pybladerf
 from python_bladerf import pybladerf

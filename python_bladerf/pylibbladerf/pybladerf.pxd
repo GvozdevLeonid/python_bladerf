@@ -24,16 +24,13 @@
 # cython: language_level = 3str
 # cython: freethreading_compatible = True
 from libcpp cimport bool as c_bool
+from libc.stdint cimport uint64_t
 from . cimport cbladerf
 
 cdef struct pybladerf_async_data:
     void* pystream
 
     int bytes_per_sample
-
-    int package_size
-    int packages_per_buffer
-    int samples_per_package
 
     c_bool tx_complete
 
@@ -47,6 +44,7 @@ cdef class pybladerf_devinfo:
 
 cdef class pybladerf_version:
     cdef cbladerf.bladerf_version *__bladerf_version
+    cdef object __describe_bytes
 
     cdef cbladerf.bladerf_version *get_ptr(self)
 
@@ -102,8 +100,35 @@ cdef class pybladerf_stream:
 
 # ---- WRAPPER ---- #
 cdef class PyBladerfDevice:
+    cdef object __weakref__
     cdef cbladerf.bladerf *__bladerf_device
     cdef public str serialno
+    # Last sync_config() arguments per direction, so the stream can be
+    # restored after libbladeRF tears it down on enable_module(False).
+    cdef dict __sync_config
+    cdef set __sync_torn_down
+    cdef bint __auto_reconfig
+    cdef list __rf_event_callbacks
+    cdef object __rf_event_callback_errors
+    cdef list __async_streams
+    cdef unsigned int __stream_creations_active
+    cdef uint64_t __rf_event_cursor
+    cdef bint __rf_event_dispatching
+    cdef bint __rf_event_dispatch_pending
+    cdef bint __rx_data_withheld
+    cdef bint __rx_delivery_revoked
+    cdef object __rx_delivery_revoked_reason
+    cdef object __rx_delivery_epoch
+    cdef bint __rx_dispatch_rejected_iq
+    cdef bint __rx_event_dispatch_deferred
+    cdef object __rf_event_dispatch_lock
+    cdef object __rf_event_lifecycle_lock
+    cdef object __rf_event_dispatch_thread_id
+    cdef object __rx_data_delivery_thread_id
+    cdef bint __rf_event_closing
+    cdef object __rf_event_poll_stop
+    cdef object __rf_event_poll_thread
+    cdef set __stream_callback_thread_ids
 
     cdef cbladerf.bladerf *get_ptr(self)
 

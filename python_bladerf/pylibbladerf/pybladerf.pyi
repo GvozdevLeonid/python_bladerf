@@ -29,6 +29,47 @@ from typing import Any, Self
 import numpy as np
 from typing_extensions import override
 
+RF_INVALIDATE_TUNING_MODE: int
+RF_INVALIDATE_DEVICE_RESET: int
+RF_INVALIDATE_FPGA_RELOAD: int
+RF_INVALIDATE_BOOTLOADER: int
+RF_INVALIDATE_FPGA_RX_FAULT: int
+RF_INVALIDATE_FPGA_STATUS_UNAVAILABLE: int
+RF_INVALIDATE_RFIC_PLL_UNLOCKED: int
+RF_INVALIDATE_RFIC_ENSM_NOT_RX: int
+RF_INVALIDATE_RFIC_STATUS_UNAVAILABLE: int
+RF_INVALIDATE_RFIC_BBPLL_UNLOCKED: int
+RF_INVALIDATE_FPGA_RX_LOSS_STATUS_UNAVAILABLE: int
+RF_INVALIDATE_TX_FIR: int
+RF_INVALIDATE_CONFIG_GPIO: int
+RF_INVALIDATE_WISHBONE: int
+RF_INVALIDATE_TRIGGER: int
+RF_INVALIDATE_FEATURE: int
+RF_INVALIDATE_RX_CHANNEL_STATE_CHANGED: int
+RF_INVALIDATE_RX_CHANNEL_STATUS_UNAVAILABLE: int
+RF_REQUIRE_PLL_LOCKED: int
+RF_REQUIRE_ENSM_RX: int
+RF_REQUIRE_DATAPATH_ARMED: int
+RF_REQUIRE_EPOCH_VALID: int
+RF_REQUIRE_BBPLL_LOCKED: int
+RF_REQUIRE_FIRST_HOST_DATA: int
+RF_REQUIRE_RX_X2_HOST_DATA: int
+RF_REQUIRE_RX_RFDC_CAL_DONE: int
+RF_EVENT_F_RX_X2_LAYOUT: int
+RF_EVENT_F_TRANSITION_RX2: int
+RF_EVENT_F_TRANSITION_CHANNEL_VALID: int
+RF_EVENT_F_SOURCE_PROVENANCE_UNKNOWN: int
+RF_WITHHELD_RX_CHANNEL_SELECTION: int
+RF_STREAM_STATUS_OVERRUN: int
+RF_STREAM_STATUS_FPGA_RX_LOSS: int
+RF_STREAM_STATUS_SYNC_RX_QUEUE: int
+RF_STREAM_STATUS_ASYNC_USB: int
+RF_STREAM_STATUS_TIMESTAMP_DISCONTINUITY: int
+RF_STREAM_STATUS_RUNTIME_STATE_FAULT: int
+RF_STREAM_STATUS_SYNC_RX_RING_FULL: int
+RF_STREAM_STATUS_SYNC_RX_REORDER: int
+RF_STREAM_STATUS_SYNC_RX_SEQUENCE_TRACKER: int
+
 def PYBLADERF_CHANNEL_RX(channel: int) -> int:
     '''Return rx channel by number (0, 1)'''
     ...
@@ -53,10 +94,47 @@ PYBLADERF_DIRECTION_MASK: int
 PYBLADERF_RETUNE_NOW: int
 '''Specifies that scheduled retune should occur immediately when using'''
 
+PYBLADERF_QUICK_TUNE_PROFILE_LEN: int
+'''Size in bytes of a quick tune profile image, see pybladerf_get_quick_tune_profile()'''
+
+PYBLADERF_QUICK_TUNE_NIOS_SLOTS: int
+'''Number of bladeRF 2 NIOS fastlock slots per direction, the valid nios_slot range of pybladerf_load_quick_tune_profile()'''
+
+PYBLADERF_RX_SWEEP_SUCCESS: int
+'''RX sweep record status: NIOS completed the recall; see its flags'''
+PYBLADERF_RX_SWEEP_FAILED: int
+'''RX sweep record status: NIOS reported a failure at failure_stage'''
+PYBLADERF_RX_SWEEP_LOST: int
+'''RX sweep record status: completion record lost; LO unknown from scheduled_timestamp on'''
+PYBLADERF_RX_SWEEP_CANCELLED: int
+'''RX sweep record status: cleared by pybladerf_rx_sweep_end() before its record was read'''
+PYBLADERF_RX_SWEEP_END: int
+'''RX sweep record status: session end marker; scheduled_timestamp bounds the previous range'''
+PYBLADERF_RX_SWEEP_F_EXECUTED_VALID: int
+'''NIOS read a valid RX timestamp after the recall'''
+PYBLADERF_RX_SWEEP_F_PLL_LOCKED: int
+'''NIOS read the RX RFPLL lock bit set after executed_timestamp'''
+PYBLADERF_RX_SWEEP_F_READBACK_MISMATCH: int
+'''NIOS LO readback differs from the requested frequency by more than 1 kHz, or NIOS read other synthesizer words than the uploaded profile'''
+PYBLADERF_RX_SWEEP_F_CERTIFIED: int
+'''Success, executed timestamp valid, PLL locked, LO read back, no readback mismatch'''
+PYBLADERF_RX_SWEEP_F_READBACK_VALID: int
+'''readback_frequency is the LO read back after the recall (FPGA >= 0.33.0 in HOST tuning mode); required for CERTIFIED'''
+PYBLADERF_RX_SWEEP_QUEUE_DEPTH: int
+'''NIOS retune queue depth of an RX sweep session'''
+PYBLADERF_RF_EVT_RX_SWEEP_BEGIN: int
+'''RF event: RX sweep session began; the RX epoch stays open but its LO claim ends'''
+PYBLADERF_RF_EVT_RX_SWEEP_END: int
+'''RF event: RX sweep session ended; RX_DATA_INVALIDATED follows'''
+PYBLADERF_RX_GAIN_TABLE_REGION_0_END_HZ: int
+'''Upper bound of AD9361 RX gain-table region 0 (1.3 GHz)'''
+PYBLADERF_RX_GAIN_TABLE_REGION_1_END_HZ: int
+'''Upper bound of AD9361 RX gain-table region 1 (4 GHz)'''
+
 PYBLADERF_META_STATUS_OVERRUN: int
 '''This indicates that either the host (more likely) or the FPGA is not keeping up with the incoming samples.'''
 PYBLADERF_META_STATUS_UNDERRUN: int
-'''A sample underrun has occurred. This generally only occurs on the TX channel when the FPGA is starved of samples.'''
+'''A sample underrun has occurred. On bladeRF 2, sync RX maps the FPGA TX FIFO underflow indication to this status; it does not mean RX samples were lost.'''
 PYBLADERF_META_FLAG_TX_BURST_START: int
 '''
 Mark the associated buffer as the start of a burst transmission.
@@ -97,7 +175,7 @@ In some applications where a transmitter is constantly transmitting with extreme
 PYBLADERF_META_FLAG_RX_NOW: int
 '''This flag indicates that calls to bladerf_sync_rx should return any available samples, rather than wait until the timestamp indicated in the pybladerf_metadata timestamp field.'''
 PYBLADERF_META_FLAG_RX_HW_UNDERFLOW: int
-'''This flag is asserted in bladerf_metadata.status by the hardware when an underflow is detected in the sample buffering system on the device.'''
+'''Raw FPGA RX metadata flag for TX sample FIFO underflow. In sync RX metadata.status, this indication is translated to PYBLADERF_META_STATUS_UNDERRUN; check that status constant rather than this raw flag.'''
 PYBLADERF_META_FLAG_RX_HW_MINIEXP1: int
 '''This flag is asserted in bladerf_metadata.status by the hardware if mini expansion IO pin 1 is asserted.'''
 PYBLADERF_META_FLAG_RX_HW_MINIEXP2: int
@@ -193,6 +271,9 @@ class PYBLADERF_ERR_WOULD_BLOCK(PYBLADERF_ERR):
 
 class PYBLADERF_ERR_NOT_INIT(PYBLADERF_ERR):
     '''Device insufficiently initialized for operation'''
+
+class PYBLADERF_ERR_ABORTED(PYBLADERF_ERR):
+    '''Operation aborted because the device is closing'''
 
 # ---- ENUM ---- #
 class pybladerf_backend(IntEnum):
@@ -341,6 +422,15 @@ class pybladerf_loopback(IntEnum):
     '''RF loopback. The TXMIX output, through the AUX PA, is connected to the output of LNA3.'''
     PYBLADERF_LB_RFIC_BIST = ...
     '''RFIC digital loopback (built-in self-test)'''
+
+    @override
+    def __str__(self) -> str:
+        ...
+
+class pybladerf_bist_tone_mode(IntEnum):
+    PYBLADERF_BIST_TONE_DISABLE = ...
+    PYBLADERF_BIST_TONE_TX = ...
+    PYBLADERF_BIST_TONE_RX = ...
 
     @override
     def __str__(self) -> str:
@@ -1050,6 +1140,11 @@ class pybladerf_metadata:
         '''
         ...
 
+    @property
+    def rx_epoch_id(self) -> int | None:
+        '''FPGA RX epoch ID for epoch-tagged sample-META streams, or None.'''
+        ...
+
 class pybladerf_rf_switch_config:
     '''RF switch configuration structure'''
 
@@ -1310,6 +1405,27 @@ class PyBladerfDevice:
         '''Get the number of RX or TX channels supported by device'''
         ...
 
+    def pybladerf_add_rf_event_callback(self, callback: Callable[[dict[str, Any]], Any]) -> None:
+        '''Register a callback for RF transitions, RX/TX validity and RFIC
+        state, stream faults, unsupported RX formats, withheld-IQ notices,
+        unknown future event types, and incomplete-history/poller failures.
+        Native history is polled on a daemon thread, so callbacks may run on
+        that thread while another wrapper call is blocked, or synchronously
+        after an API call.'''
+        ...
+
+    def pybladerf_remove_rf_event_callback(self, callback: Callable[[dict[str, Any]], Any]) -> None:
+        '''Remove a previously registered RF event callback.'''
+        ...
+
+    def pybladerf_rf_events_since(self, after_sequence: int | None = None) -> dict[str, Any]:
+        '''Return retained RF events and history_complete status from a cursor.'''
+        ...
+
+    def pybladerf_get_rf_event_callback_errors(self, clear: bool = False) -> list[dict[str, Any]]:
+        '''Return callback exceptions and incomplete-event-history diagnostics.'''
+        ...
+
     def pybladerf_set_gain(self, channel: int, gain: int) -> None:
         '''
         Set overall system gain
@@ -1536,6 +1652,10 @@ class PyBladerfDevice:
         '''Gets the current RX Mux mode'''
         ...
 
+    def pybladerf_config_gpio_read(self) -> int: ...
+
+    def pybladerf_config_gpio_write(self, value: int) -> None: ...
+
     def pybladerf_schedule_retune(self, channel: int, timestamp: int, frequency: int, quick_tune: pybladerf_quick_tune | None = None) -> None:
         '''
         Schedule a frequency retune to occur at specified sample timestamp value.
@@ -1547,6 +1667,38 @@ class PyBladerfDevice:
             You can add to the queue no more than 8 requests for frequency reconfiguration for rx and separately no more than 8 requests for frequency reconfiguration for tx.
             Otherwise, new requests will overwrite the frequency settings even if the timestamp is very far away.
         '''
+        ...
+
+    def pybladerf_rx_transition_begin(self, channel: int, frequency_hz: int,
+                                     required_events_mask: int, timeout_ms: int,
+                                     require_rx_data_valid: bool = True,
+                                     quick_tune: pybladerf_quick_tune | None = None) -> int:
+        '''Begin an event-driven RX transition. The mask is an OR of RF_REQUIRE_* constants.
+
+        For application-valid IQ, include RF_REQUIRE_EPOCH_VALID. RX1 and RX2
+        use PYBLADERF_CHANNEL_RX(0) and PYBLADERF_CHANNEL_RX(1), respectively.
+        RF_REQUIRE_FIRST_HOST_DATA additionally waits for a validated host
+        META transfer; a first transfer after the wait deadline is withheld.
+        RF_REQUIRE_RX_X2_HOST_DATA requires the paired RX_X2 stream and waits
+        for its first validated META transfer. RX_X1 configuration/start is
+        rejected while that transition requirement is active.
+        '''
+        ...
+
+    def pybladerf_rx_transition_wait(self, transaction_id: int,
+                                    timeout_ms: int) -> dict[str, object]:
+        ...
+
+    def pybladerf_rx_capture_close(self, channel: int) -> None:
+        ...
+
+    def pybladerf_sync_rx_capture_close(
+            self, channel: int, samples: np.ndarray[Any, Any],
+            num_samples: int, metadata: pybladerf_metadata,
+            timeout_ms: int = 0) -> None:
+        ...
+
+    def pybladerf_rx_transition_get_events(self, transaction_id: int) -> dict[str, object]:
         ...
 
     def pybladerf_cancel_scheduled_retunes(self, channel: int) -> None:
@@ -1570,6 +1722,71 @@ class PyBladerfDevice:
         '''
         ...
 
+    def pybladerf_free_quick_tune(self, channel: int, quick_tune: pybladerf_quick_tune) -> None:
+        '''
+        Release the NIOS quick tune slot held by a quick tune from pybladerf_get_quick_tune() or pybladerf_load_quick_tune_profile().
+
+        Slots stay reserved until released. A quick tune must not be used after it is freed. No-op on bladeRF 1.
+        '''
+        ...
+
+    def pybladerf_reset_quick_tunes(self, channel: int) -> None:
+        '''
+        Release every quick tune slot of the channel's direction (RX or TX); all quick tunes obtained for it become invalid. No-op on bladeRF 1.
+        '''
+        ...
+
+    def pybladerf_get_quick_tune_profile(self, channel: int, quick_tune: pybladerf_quick_tune) -> bytes:
+        '''
+        Copy the fastlock profile behind a bladeRF 2 quick tune into a PYBLADERF_QUICK_TUNE_PROFILE_LEN-byte image.
+
+        The quick tune must still be allocated (not freed).
+        Requires bladeRF 2 FPGA >= v0.31.0, otherwise raises PYBLADERF_ERR_UNSUPPORTED.
+        '''
+        ...
+
+    def pybladerf_load_quick_tune_profile(self, channel: int, profile: bytes, nios_slot: int) -> pybladerf_quick_tune:
+        '''
+        Write a profile image from pybladerf_get_quick_tune_profile() into NIOS fastlock slot nios_slot and return a quick tune for it.
+
+        The next pybladerf_schedule_retune() or RX transition with that quick tune uploads the profile into RFIC fastlock slot nios_slot % 8 before recalling it.
+
+        The caller owns slot allocation: never pass the slot of a scheduled retune still pending on this direction, nor the slot being applied.
+        That case raises PYBLADERF_ERR_WOULD_BLOCK and is retryable after the pending retune completes.
+        With Q scheduled retunes in flight, rotating over at least Q + 1 slots never blocks.
+        pybladerf_get_quick_tune() allocates from the same pool and never returns a slot loaded here until it is released with pybladerf_free_quick_tune() or pybladerf_reset_quick_tunes(); this call marks the slot allocated, so release slots you stop using.
+        '''
+        ...
+
+    def pybladerf_rx_sweep_begin(self, channel: int, settle_samples: int) -> None:
+        '''
+        Begin an RX sweep session (bladeRF 2, FPGA >= v0.32.0).
+
+        Scheduled RX retunes then leave the RX stream running; each one yields a record from pybladerf_rx_sweep_completions().
+        A sample at RX timestamp t is certified at record k's frequency iff record k is certified, certified_start <= t,
+        and t is before the scheduled_timestamp of record k + 1 (next sequence, any status). See pybladerf_rx_sweep_label().
+        settle_samples are excluded after each executed_timestamp.
+        Raises PYBLADERF_ERR_UNSUPPORTED on older FPGA. With an RX epoch contract the epoch must be open (else PYBLADERF_ERR_WOULD_BLOCK);
+        it stays open during the session, rf event rx_sweep_begin marks where its LO claim ends, and pybladerf_rx_sweep_end() revokes it.
+        '''
+        ...
+
+    def pybladerf_rx_sweep_schedule(self, channel: int, timestamp: int, frequency: int, quick_tune: pybladerf_quick_tune) -> int:
+        '''Queue one RX retune of the session at timestamp; returns its record sequence.'''
+        ...
+
+    def pybladerf_rx_sweep_completions(self, channel: int, max_records: int = 256) -> list[dict]:
+        '''
+        Collect NIOS completion records and return sweep records, oldest first, as dicts with keys
+        sequence, status, flags, failure_stage, nios_profile, frequency, readback_frequency,
+        scheduled_timestamp, executed_timestamp, certified_start, certified.
+        '''
+        ...
+
+    def pybladerf_rx_sweep_end(self, channel: int) -> None:
+        '''End the session: clear the RX retune queue, report leftovers as CANCELLED, append an END record.'''
+        ...
+
     def pybladerf_set_correction(self, channel: int, correction: pybladerf_correction, value: int) -> None:
         '''
         Set the value of the specified configuration parameter
@@ -1580,6 +1797,48 @@ class PyBladerfDevice:
 
     def pybladerf_get_correction(self, channel: int, correction: pybladerf_correction) -> int:
         '''Obtain the current value of the specified configuration parameter'''
+        ...
+
+    def pybladerf_set_rx_tracking_config(self, bbdc_enable: bool, rfdc_enable: bool, qec_mask: int) -> None:
+        '''Set BB DC, RF DC and per-lane RX QEC tracking enables together.'''
+        ...
+
+    def pybladerf_set_bist_tone(self, mode: pybladerf_bist_tone_mode,
+                                frequency_hz: int, level_db: int,
+                                channel_mask: int = 0) -> None:
+        '''Inject an AD9361 BIST tone into the RX or TX path.'''
+        ...
+
+    def pybladerf_get_rx_tracking_config(self) -> tuple[bool, bool, int]:
+        '''Return BB DC, RF DC and the per-lane RX QEC mask.'''
+        ...
+
+    def pybladerf_get_rx_bbdc_tracking_words(self, channel: int) -> tuple[int, int]:
+        '''Read the latched raw 15-bit BB-DC tracking I/Q words for RX1/RX2.'''
+        ...
+
+    def pybladerf_set_rx_spatial_fir(self, coef: np.ndarray) -> None:
+        ...
+
+    def pybladerf_get_rx_spatial_fir(self) -> tuple[np.ndarray, dict[str, Any]]:
+        ...
+
+    def pybladerf_reset_rx_spatial_fir(self) -> None:
+        ...
+
+    def pybladerf_get_rx_spatial_fir_status(self) -> dict[str, Any]:
+        ...
+
+    def pybladerf_set_rx_corrections_bypass(self, bypass: bool) -> None:
+        '''Disable controllable RX correction; static BB-DC calibration remains active.'''
+        ...
+
+    def pybladerf_set_rx_qec_tracking(self, channel: int, enable: bool) -> None:
+        '''Enable or disable RX QEC tracking for RX1 or RX2.'''
+        ...
+
+    def pybladerf_get_rx_qec_tracking(self, channel: int) -> bool:
+        '''Return RX QEC tracking enable state for RX1 or RX2.'''
         ...
 
     def pybladerf_interleave_stream_buffer(self, layout: pybladerf_channel_layout, data_format: pybladerf_format, buffer_size: int, samples: np.ndarray[Any, Any]) -> None:
@@ -1771,6 +2030,14 @@ class PyBladerfDevice:
         '''Reset the device, causing it to reload its firmware from flash'''
         ...
 
+    def pybladerf_load_fpga(self, fpga_file: str) -> None:
+        '''Load an FPGA image with RX/TX disabled; invalidate prior RX epoch'''
+        ...
+
+    def pybladerf_jump_to_bootloader(self) -> None:
+        '''Jump to the FX3 bootloader after invalidating RX data'''
+        ...
+
     def pybladerf_get_fw_log(self, filename: str | None = None) -> None:
         '''
         Read firmware log data and write it to the specified file
@@ -1861,6 +2128,34 @@ class PyBladerfDevice:
 
     def pybladerf_set_rfic_register(self, address: int, value: int) -> None:
         '''Write a RFIC register'''
+        ...
+
+    def pybladerf_get_rx_fpga_iqcor_mask(self) -> int:
+        '''Read FPGA RX ADC IQ correction enable mask'''
+        ...
+
+    def pybladerf_set_rx_fpga_iqcor_mask(self, mask: int) -> None:
+        '''Set FPGA RX ADC IQ correction enable mask'''
+        ...
+
+    def pybladerf_get_rx_fpga_adc_chan_regs(self, ch: int) -> tuple[int, int, int, int]:
+        '''Read FPGA RX ADC channel registers (CNTRL, CNTRL_1, CNTRL_2, CNTRL_3); ch 0..3 = RX1 I/Q, RX2 I/Q.'''
+        ...
+
+    def pybladerf_get_rx_fpga_dcfilt_mask(self) -> int:
+        '''Read FPGA RX ADC DC-filter enable mask'''
+        ...
+
+    def pybladerf_set_rx_fpga_dcfilt_mask(self, mask: int) -> None:
+        '''Set FPGA RX ADC DC-filter enable mask'''
+        ...
+
+    def pybladerf_get_rx_fpga_adc_channel_control(self) -> tuple[int, int, int, int]:
+        '''Read RX ADC channel control words in RX1-I, RX1-Q, RX2-I, RX2-Q order'''
+        ...
+
+    def pybladerf_set_rx_fpga_adc_enable_mask(self, mask: int) -> None:
+        '''Set FPGA RX ADC output enable mask'''
         ...
 
     def pybladerf_get_rfic_temperature(self) -> float:
@@ -1990,6 +2285,19 @@ class PyBladerfDevice:
         Should copy/process the contents of the buffer's valid part.
 
         The callback should return 0 if it wants to be called again, and any other value otherwise.
+
+        Callback exceptions terminate the stream with BLADERF_ERR_CALLBACK.
+        '''
+        ...
+
+    def set_rx_callback_with_metadata(self, rx_callback_function: Callable[[Self, pybladerf_stream, np.ndarray[Any, Any], int, dict[str, Any]], int]) -> None:
+        '''Install an RX callback with a copied native metadata snapshot as its fifth argument.
+
+        The snapshot contains timestamp, flags, status, actual_count, rx_epoch_id
+        (None when unavailable), rx_epoch_id_valid, layout, num_samples, and
+        no synthesized validity claim. IQ validity remains defined by the
+        transition/event contract; a non-empty callback buffer alone does not
+        certify it. The existing four-argument set_rx_callback API is unchanged.
         '''
         ...
 
@@ -1998,10 +2306,11 @@ class PyBladerfDevice:
         Accept a 5 args that contains the device, pystream, buffer, the number of complex samples and the valid complex samples in the buffer data.
         device: PyBladerfDevice, pystream: pybladerf_stream, buffer: numpy.array(dtype=numpy.int8 | numpy.int16), num_samples: int, valid_num_samples: int
 
-        The callback should return 0 or 1 if it should be called again, and any other value otherwise.
-        You should change the value of the valid_num_samples variable to the number of modified samples in the buffer.
-
-        return 1 if you will call pybladerf_submit_stream_buffer() or pybladerf_submit_stream_buffer_nb()
+        Return 0 to submit the buffer, 1 to submit no data and be called again,
+        or another nonzero value to request a clean stop. Set valid_num_samples
+        to the number of valid samples in the buffer; the remainder is sent as
+        zeros. Callback exceptions and invalid lengths terminate with
+        BLADERF_ERR_CALLBACK.
         '''
         ...
 
@@ -2054,6 +2363,19 @@ def pybladerf_set_usb_reset_on_open(enabled: bool) -> None:
     '''
     ...
 
+def pybladerf_rx_gain_table_region(frequency: int) -> int:
+    '''
+    AD9361 RX gain-table region of an LO frequency: 0 for f <= 1.3 GHz, 1 for f <= 4 GHz, else 2.
+
+    A fastlock recall keeps the loaded gain table, so pybladerf_rx_sweep_schedule() rejects a retune into
+    another region with PYBLADERF_ERR_RANGE. Order sweep plans by region; cross boundaries with an RX transition.
+    '''
+    ...
+
+def pybladerf_rx_sweep_label(records: list[dict], timestamp: int) -> int | None:
+    '''Index of the RX sweep record that certifies the sample at timestamp, or None (libbladeRF bladerf_rx_sweep_label()).'''
+    ...
+
 def pybladerf_log_set_verbosity(level: pybladerf_log_level) -> None:
     '''
     Sets the filter level for displayed log messages.
@@ -2064,6 +2386,10 @@ def pybladerf_log_set_verbosity(level: pybladerf_log_level) -> None:
 
 def pybladerf_library_version() -> pybladerf_version:
     '''Get libbladeRF version information'''
+    ...
+
+def pybladerf_wrapper_source_identity() -> str:
+    '''Get the source identity embedded in this compiled wrapper'''
     ...
 
 def python_bladerf_library_version() -> pybladerf_version:
