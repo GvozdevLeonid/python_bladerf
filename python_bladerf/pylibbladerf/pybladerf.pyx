@@ -1559,7 +1559,9 @@ class pybladerf_correction(IntEnum):
 
 class pybladerf_format(IntEnum):
     PYBLADERF_FORMAT_SC16_Q11 = cbladerf.BLADERF_FORMAT_SC16_Q11
+    PYBLADERF_FORMAT_SC16_Q11_PACKED = cbladerf.BLADERF_FORMAT_SC16_Q11_PACKED
     PYBLADERF_FORMAT_SC16_Q11_META = cbladerf.BLADERF_FORMAT_SC16_Q11_META
+    PYBLADERF_FORMAT_PACKET_META = cbladerf.BLADERF_FORMAT_PACKET_META
     PYBLADERF_FORMAT_SC8_Q7 = cbladerf.BLADERF_FORMAT_SC8_Q7
     PYBLADERF_FORMAT_SC8_Q7_META = cbladerf.BLADERF_FORMAT_SC8_Q7_META
 
@@ -4938,11 +4940,14 @@ cdef class PyBladerfDevice:
             self._finish_async_stream_creation()
             raise MemoryError('Unable to allocate RX stream state')
 
-        async_data.bytes_per_sample = 4 if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11 else 2
+        # SC16_Q11 carry 16-bit I and Q, so 4 bytes per sample;
+        # SC8_Q7 formats carry 8-bit I and Q, so 2 bytes.
+        async_data.bytes_per_sample = 2 if data_format in pybladerf_format.PYBLADERF_FORMAT_SC8_Q7 else 4
+        async_data.package_size = USB_PACKAGE_SIZE_SS if self.pybladerf_device_speed() == pybladerf_dev_speed.PYBLADERF_DEVICE_SPEED_SUPER else USB_PACKAGE_SIZE_HS
+        async_data.packages_per_buffer = samples_per_buffer // (async_data.package_size // async_data.bytes_per_sample)
+        async_data.samples_per_package = (samples_per_buffer - PYMETADATA_HEADER_SIZE) // async_data.bytes_per_sample
         async_data.pystream = <void*>pystream
         async_data.tx_complete = False
-
-        # if data_format in {pybladerf_format.PYBLADERF_FORMAT_SC16_Q11_META, pybladerf_format.PYBLADERF_FORMAT_SC8_Q7_META}:
 
         if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11:
             _ng_a1 = pystream.get_double_ptr()
@@ -5017,11 +5022,14 @@ cdef class PyBladerfDevice:
             self._finish_async_stream_creation()
             raise MemoryError('Unable to allocate TX stream state')
 
-        async_data.bytes_per_sample = 4 if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11 else 2
+        # SC16_Q11 carry 16-bit I and Q, so 4 bytes per sample;
+        # SC8_Q7 formats carry 8-bit I and Q, so 2 bytes.
+        async_data.bytes_per_sample = 2 if data_format in pybladerf_format.PYBLADERF_FORMAT_SC8_Q7 else 4
+        async_data.package_size = USB_PACKAGE_SIZE_SS if self.pybladerf_device_speed() == pybladerf_dev_speed.PYBLADERF_DEVICE_SPEED_SUPER else USB_PACKAGE_SIZE_HS
+        async_data.packages_per_buffer = samples_per_buffer // (async_data.package_size // async_data.bytes_per_sample)
+        async_data.samples_per_package = (samples_per_buffer - PYMETADATA_HEADER_SIZE) // async_data.bytes_per_sample
         async_data.pystream = <void*>pystream
         async_data.tx_complete = False
-
-        # if data_format in {pybladerf_format.PYBLADERF_FORMAT_SC16_Q11_META, pybladerf_format.PYBLADERF_FORMAT_SC8_Q7_META}:
 
         if data_format == pybladerf_format.PYBLADERF_FORMAT_SC16_Q11:
             _ng_a1 = pystream.get_double_ptr()
